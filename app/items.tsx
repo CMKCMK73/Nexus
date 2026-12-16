@@ -7,13 +7,16 @@ import {
 } from "react";
 import type { Client, Directory } from "./api";
 import type { Room } from "./rooms";
+import { CalendarControls } from "./period";
+import { dateKey, period, localInstant, type Span } from "./dates";
 import { power } from "./model";
 import { driveReference } from "./drive";
 
 type Props = { room?: Room; dir: Directory; client: Client; kind: string };
 type Item = {
   id: string;
-  conversation_id: string;
+  conversation_id: string | null;
+  event_responses: { person: string; response: string }[];
   title: string;
   author: string;
   at_time: string | null;
@@ -40,6 +43,16 @@ export function Board({ room, dir, client, kind }: Props) {
     [limit, more] = useState(40),
     [loaded, ready] = useState(false);
   const [now, tick] = useState(() => Date.now());
+  const [span, setSpan] = useState<Span>("Month");
+  const [date, setDate] = useState(() => new Date());
+  const dated = (!tasks && !room) || mode === "Calendar";
+  function changeDate(day: Date, next: Span) {
+    list([]);
+    ready(false);
+    setDate(new Date(day));
+    setSpan(next);
+    more(40);
+  }
   const version = useRef(0);
   const invalidate = useCallback(() => {
     version.current += 1;
@@ -49,10 +62,17 @@ export function Board({ room, dir, client, kind }: Props) {
     let query = client
       .from("channel_items")
       .select(
-        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url",
+        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,event_responses(person,response)",
       )
       .eq("workspace_id", w)
       .eq("kind", kind);
+    if (dated) {
+      const { start, end } = period(date, span);
+      query = query
+        .gte("at_time", start.toISOString())
+        .lt("at_time", end.toISOString());
+    }
+    if (filter === "Personal") query = query.is("conversation_id", null);
     if (room) query = query.eq("conversation_id", room.id);
     if (filter === "Assigned to me") query = query.contains("assignees", [me]);
     if (filter === "Created by me") query = query.eq("author", me);
@@ -72,7 +92,7 @@ export function Board({ room, dir, client, kind }: Props) {
     setRooms(access.data ?? []);
     ready(true);
     if (rows.error || access.error) report("Could not refresh this view.");
-  }, [client, room, w, me, filter, kind, limit]);
+  }, [client, room, w, me, filter, kind, limit, dated, date, span]);
   useEffect(() => {
     let pending: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
@@ -88,6 +108,16 @@ export function Board({ room, dir, client, kind }: Props) {
           event: "*",
           schema: "public",
           table: "channel_items",
+          filter: "workspace_id=eq." + w,
+        },
+        refresh,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "event_responses",
           filter: "workspace_id=eq." + w,
         },
         refresh,
@@ -110,6 +140,7 @@ export function Board({ room, dir, client, kind }: Props) {
     };
   }, [client, w, load, invalidate]);
   const eligible = rooms.filter((r) => r.writable);
+  const personal = !room && target === "personal";
   const selected = room ?? eligible.find((r) => r.id === target);
   const people = dir.members.filter(
     (m) =>
@@ -127,7 +158,7 @@ export function Board({ room, dir, client, kind }: Props) {
       : r.name;
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected?.writable || busy) return;
+    if ((!selected?.writable && !personal) || busy) return;
     const form = e.currentTarget,
       data = new FormData(form),
       date = String(data.get("date") ?? ""),
@@ -135,6 +166,11 @@ export function Board({ room, dir, client, kind }: Props) {
     const link = driveReference(raw);
     if (raw && !link) {
       report("Use a valid Google Drive, Docs, Sheets or Slides link.");
+      return;
+    }
+    const instant = date ? localInstant(date) : null;
+    if (date && !instant) {
+      report("Choose a valid time in your time zone.");
       return;
     }
     const title = String(data.get("title")).trim();
@@ -146,11 +182,11 @@ export function Board({ room, dir, client, kind }: Props) {
     report("");
     const result = await client.from("channel_items").insert({
       workspace_id: w,
-      conversation_id: selected.id,
+      conversation_id: selected?.id ?? null,
       author: me,
       kind,
       title,
-      at_time: date ? new Date(date).toISOString() : null,
+      at_time: instant,
       drive_url: link?.href ?? null,
       priority: data.get("priority") ?? "Normal",
       assignees: data.getAll("assignee"),
@@ -159,6 +195,9 @@ export function Board({ room, dir, client, kind }: Props) {
       report("Could not save. Check the channel and selected members.");
     else {
       form.reset();
+      if (!room) choose("");
+      if (dated && instant) changeDate(new Date(instant), span);
+      if (dated && !instant) view("List");
       select("All");
       await load();
     }
@@ -182,12 +221,34 @@ export function Board({ room, dir, client, kind }: Props) {
     await load();
     wait(false);
   }
+  async function respond(item: Item, response: string) {
+    if (busy) return;
+    report("");
+    wait(true);
+    const table = client.from("event_responses");
+    const result = item.event_responses.some((r) => r.person === me)
+      ? await table
+          .update({ response })
+          .eq("event_id", item.id)
+          .eq("person", me)
+          .select("event_id")
+          .single()
+      : await table.insert({
+          event_id: item.id,
+          workspace_id: w,
+          person: me,
+          response,
+        });
+    if (result.error) report("Could not save RSVP. Check your access.");
+    await load();
+    wait(false);
+  }
   function card(item: Item) {
     const source = rooms.find((r) => r.id === item.conversation_id);
-    if (!source) return null;
+    if (!source && item.conversation_id) return null;
     const enabled =
       tasks &&
-      source.writable &&
+      (source?.writable ?? item.author === me) &&
       (me === item.author || item.assignees.includes(me) || power(dir.me) >= 2);
     const link = driveReference(item.drive_url ?? "");
     return (
@@ -199,7 +260,9 @@ export function Board({ room, dir, client, kind }: Props) {
           e.dataTransfer.setData("application/x-nexus-task", item.id)
         }
       >
-        {!room && <small>{label(source)}</small>}
+        {!room && (
+          <small>{source ? label(source) : "Personal · Only you"}</small>
+        )}
         <label>
           {tasks && (
             <input
@@ -227,6 +290,37 @@ export function Board({ room, dir, client, kind }: Props) {
             {new Date(item.at_time).toLocaleString()}
           </small>
         )}
+        {!tasks && source && (
+          <div>
+            <label>
+              RSVP
+              <select
+                aria-label={"RSVP for " + item.title}
+                value={
+                  item.event_responses.find((r) => r.person === me)?.response ??
+                  ""
+                }
+                disabled={busy}
+                onChange={(e) => void respond(item, e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a response
+                </option>
+                {["Going", "Maybe", "Declined"].map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <details>
+              <summary>Responses ({item.event_responses.length})</summary>
+              {item.event_responses.map((r) => (
+                <p key={r.person}>
+                  {name(r.person)} · {r.response}
+                </p>
+              ))}
+            </details>
+          </div>
+        )}
         {link && (
           <a href={link.href} target="_blank" rel="noopener noreferrer">
             Open {link.kind} in Google
@@ -248,9 +342,15 @@ export function Board({ room, dir, client, kind }: Props) {
     );
   }
   const visible = items.slice(0, limit);
+  const counts = new Map<string, number>();
+  for (const item of visible)
+    if (item.at_time) {
+      const key = dateKey(new Date(item.at_time));
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
   return (
-    <section className="channelBoard">
-      {room ? <h2>{kind}</h2> : <h1>{kind}</h1>}
+    <section className={"channelBoard" + (dated ? " calendar-main" : "")}>
+      {room ? <h2>{kind}</h2> : <h1>{tasks ? kind : "Calendar"}</h1>}
       {tasks && (
         <div className="task-controls">
           <select
@@ -260,6 +360,7 @@ export function Board({ room, dir, client, kind }: Props) {
           >
             <option>List</option>
             <option>Board</option>
+            <option>Calendar</option>
           </select>
           <select
             aria-label="Task filter"
@@ -276,13 +377,22 @@ export function Board({ room, dir, client, kind }: Props) {
               "Created by me",
               "Overdue",
               "Unfinished",
+              ...(!room ? ["Personal"] : []),
             ].map((f) => (
               <option key={f}>{f}</option>
             ))}
           </select>
         </div>
       )}
-      {(room?.writable || (!room && eligible.length > 0)) && (
+      {dated && (
+        <CalendarControls
+          date={date}
+          span={span}
+          change={changeDate}
+          counts={counts}
+        />
+      )}
+      {(room?.writable || !room) && (
         <details open={!!room} className="new-item">
           <summary>{tasks ? "New task" : "New event"}</summary>
           <form onSubmit={add}>
@@ -295,6 +405,7 @@ export function Board({ room, dir, client, kind }: Props) {
                   onChange={(e) => choose(e.target.value)}
                 >
                   <option value="">Choose who can see this</option>
+                  <option value="personal">Only me</option>
                   {eligible.map((r) => (
                     <option key={r.id} value={r.id}>
                       {label(r)}
@@ -309,7 +420,13 @@ export function Board({ room, dir, client, kind }: Props) {
             </label>
             <label>
               {tasks ? "Due date (optional)" : "Starts at"}
-              <input type="datetime-local" name="date" required={!tasks} />
+              <input
+                type="datetime-local"
+                name="date"
+                required={!tasks}
+                defaultValue={dated ? dateKey(date) + "T12:00" : undefined}
+                key={dated ? dateKey(date) : "free"}
+              />
             </label>
             {tasks && (
               <>
@@ -342,7 +459,7 @@ export function Board({ room, dir, client, kind }: Props) {
               Google Drive link (optional)
               <input type="url" name="drive" maxLength={2048} />
             </label>
-            <button disabled={busy || !selected}>
+            <button disabled={busy || (!selected && !personal)}>
               {tasks ? "Add task" : "Add event"}
             </button>
           </form>

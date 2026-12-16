@@ -184,6 +184,7 @@ test("adult workspace lifecycle", async ({ browser }) => {
         })
       ).error?.code,
     ).toBe("42501");
+    await mobile.locator("nav").getByText("More", { exact: true }).click();
     await mobile.getByText("Profile", { exact: true }).click();
     await mobile.getByLabel("About me").fill("Policy debate");
     await mobile.getByText("Save profile").click();

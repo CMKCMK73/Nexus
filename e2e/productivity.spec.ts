@@ -137,6 +137,63 @@ test("workspace productivity", async ({ browser }) => {
         result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
       ).toEqual([]);
     }
+    await mobile.getByText("New task", { exact: true }).click();
+    await mobile
+      .getByRole("combobox", { name: "Conversation", exact: true })
+      .selectOption("personal");
+    await mobile.getByLabel("Task title").fill("Private reminder");
+    await mobile.getByText("Add task", { exact: true }).click();
+    await expect(
+      mobile.getByLabel("Private reminder", { exact: true }),
+    ).toBeVisible();
+    await desk.reload();
+    await desk.locator("nav").getByText("Tasks", { exact: true }).click();
+    await expect(
+      desk.getByLabel("Prepare schedule", { exact: true }),
+    ).toBeVisible();
+    await expect(desk.getByText("Private reminder")).toHaveCount(0);
+    await desk.getByLabel("Task layout").selectOption("Calendar");
+    await desk.getByLabel("Go to date").fill("2027-06-15");
+    await expect(
+      desk.getByLabel("Prepare schedule", { exact: true }),
+    ).toBeVisible();
+    await mobile.locator("nav").getByText("More", { exact: true }).click();
+    for (const page of [desk, mobile]) {
+      await page.locator("nav").getByText("Calendar", { exact: true }).click();
+      await page.getByLabel("Go to date").fill("2027-06-15");
+    }
+    await desk.getByText("New event", { exact: true }).click();
+    await desk
+      .getByRole("combobox", { name: "Conversation", exact: true })
+      .selectOption(room);
+    await desk.getByLabel("Event title").fill("Shared practice");
+    await desk.getByLabel("Starts at").fill("2027-06-15T10:00");
+    await desk.getByText("Add event", { exact: true }).click();
+    await expect(mobile.locator(".work-item")).toContainText("9:00");
+    await mobile.getByLabel("RSVP for Shared practice").selectOption("Going");
+    await desk.getByText("Responses (1)").click();
+    await expect(desk.getByText("Jamie North · Going")).toBeVisible();
+    await mobile.getByLabel("RSVP for Shared practice").selectOption("Maybe");
+    await expect(desk.getByText("Jamie North · Maybe")).toBeVisible();
+    await mobile.screenshot({ path: "test-results/calendar.png" });
+    for (const span of ["Week", "Day", "Agenda"]) {
+      await mobile.getByLabel("Calendar view").selectOption(span);
+      await expect(mobile.getByLabel("RSVP for Shared practice")).toHaveValue(
+        "Maybe",
+      );
+    }
+    await mobile.getByLabel("Next period").click();
+    await expect(mobile.getByText("No matching events.")).toBeVisible();
+    await mobile.getByLabel("Previous period").click();
+    await expect(mobile.getByLabel("RSVP for Shared practice")).toHaveValue(
+      "Maybe",
+    );
+    const audit = await new AxeBuilder({ page: mobile })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(
+      audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+    ).toEqual([]);
   } finally {
     await context.close();
     await small.close();

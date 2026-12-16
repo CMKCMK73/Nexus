@@ -25,7 +25,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Board } from "./items";
-import { ListChecks } from "lucide-react";
+import { CalendarDays, Ellipsis, ListChecks } from "lucide-react";
 import { Resources } from "./resources";
 import { FolderOpen } from "lucide-react";
 import { Messages, type Discussion } from "./messages";
@@ -516,8 +516,10 @@ function Workspace({
   const [discussion, setDiscussion] = useState<Discussion>();
   function go(title: string, target?: Discussion) {
     setDiscussion(target);
+    expand(false);
     setTab(title);
   }
+  const [expanded, expand] = useState(false);
   const [tab, setTab] = useState("Members"),
     [selected, select] = useState(""),
     [query, search] = useState(""),
@@ -543,6 +545,7 @@ function Workspace({
     "Messages",
     "Resources",
     "Tasks",
+    "Calendar",
     "Profile",
     ...(admin ? ["Administration"] : []),
   ];
@@ -551,6 +554,7 @@ function Workspace({
     MessageSquare,
     FolderOpen,
     ListChecks,
+    CalendarDays,
     UserRound,
     Settings2,
   ];
@@ -731,12 +735,13 @@ function Workspace({
             </option>
           ))}
         </select>
-        <nav>
+        <nav data-expanded={expanded}>
           {titles.map((title, index) => {
             const Icon = icons[index];
             return (
               <button
                 key={title}
+                data-extra={index >= 4}
                 className="quiet"
                 aria-label={title}
                 title={title}
@@ -751,6 +756,14 @@ function Workspace({
               </button>
             );
           })}
+          <button
+            className="quiet more-nav"
+            aria-expanded={expanded}
+            onClick={() => expand(!expanded)}
+          >
+            <Ellipsis />
+            {expanded ? "Less" : "More"}
+          </button>
         </nav>
         <footer>
           <Theme />
@@ -859,6 +872,8 @@ function Workspace({
           />
         ) : tab === "Tasks" ? (
           <Board key={w} client={client} dir={dir} kind="Tasks" />
+        ) : tab === "Calendar" ? (
+          <Board key={w + "events"} client={client} dir={dir} kind="Events" />
         ) : tab === "Profile" ? (
           <article>
             <h1>My profile</h1>
