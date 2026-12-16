@@ -45,6 +45,11 @@ export function Palette({
   ]
     .filter((item) => item.label.toLowerCase().includes(query.toLowerCase()))
     .slice(0, 14);
+  if (query.trim())
+    choices.push({
+      label: "Search workspace for “" + query.trim() + "”",
+      action: () => visit("Search and saved", query.trim()),
+    });
   return (
     <>
       <button className="quiet find" onClick={open} aria-label="Quick search">

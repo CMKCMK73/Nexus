@@ -24,6 +24,8 @@ import {
   ChevronRight,
   ArrowLeft,
 } from "lucide-react";
+import { Home, SearchView } from "./overview";
+import { House, BookMarked } from "lucide-react";
 import { Board } from "./items";
 import { CalendarDays, Ellipsis, ListChecks } from "lucide-react";
 import { Resources } from "./resources";
@@ -514,13 +516,28 @@ function Workspace({
   const { me, space, spaces, members } = dir,
     w = space.id;
   const [discussion, setDiscussion] = useState<Discussion>();
+  const [focus, focusOn] = useState("");
+  function visit(title: string, id = "") {
+    go(
+      title,
+      title === "Messages" && id ? { channel: id, root: null } : undefined,
+    );
+    if (title === "Members") {
+      select(id);
+      search("");
+      filter("");
+      setTeam("");
+      setEvent("");
+    } else focusOn(id);
+  }
   function go(title: string, target?: Discussion) {
+    focusOn("");
     setDiscussion(target);
     expand(false);
     setTab(title);
   }
   const [expanded, expand] = useState(false);
-  const [tab, setTab] = useState("Members"),
+  const [tab, setTab] = useState("Home"),
     [selected, select] = useState(""),
     [query, search] = useState(""),
     [role, filter] = useState("");
@@ -541,20 +558,24 @@ function Workspace({
   const admin = power(me) > 1,
     owner = power(me) === 3;
   const titles = [
+    "Home",
     "Members",
     "Messages",
     "Resources",
     "Tasks",
     "Calendar",
+    "Search and saved",
     "Profile",
     ...(admin ? ["Administration"] : []),
   ];
   const icons = [
+    House,
     Users,
     MessageSquare,
     FolderOpen,
     ListChecks,
     CalendarDays,
+    BookMarked,
     UserRound,
     Settings2,
   ];
@@ -710,19 +731,7 @@ function Workspace({
       <aside>
         <Brand />
         <Resize />
-        <Palette
-          dir={dir}
-          titles={titles}
-          switchTo={switchTo}
-          visit={(title, id) => {
-            go(title);
-            select(id || "");
-            search("");
-            filter("");
-            setTeam("");
-            setEvent("");
-          }}
-        />
+        <Palette dir={dir} titles={titles} switchTo={switchTo} visit={visit} />
         <select
           aria-label="Workspace"
           disabled={busy}
@@ -741,7 +750,8 @@ function Workspace({
             return (
               <button
                 key={title}
-                data-extra={index >= 4}
+                disabled={busy}
+                data-extra={index >= 5}
                 className="quiet"
                 aria-label={title}
                 title={title}
@@ -781,7 +791,17 @@ function Workspace({
             <Avatar icon={me.avatar} name={me.display_name} />
           </button>
         </header>
-        {tab === "Members" ? (
+        {tab === "Home" ? (
+          <Home client={client} dir={dir} visit={visit} />
+        ) : tab === "Search and saved" ? (
+          <SearchView
+            client={client}
+            dir={dir}
+            visit={visit}
+            key={focus}
+            initial={focus}
+          />
+        ) : tab === "Members" ? (
           <div className="split" data-detail={!!person}>
             <article>
               <h1>
@@ -862,7 +882,12 @@ function Workspace({
             {person && details(person)}
           </div>
         ) : tab === "Messages" ? (
-          <Messages client={client} dir={dir} discussion={discussion} />
+          <Messages
+            key={discussion?.channel}
+            client={client}
+            dir={dir}
+            discussion={discussion}
+          />
         ) : tab === "Resources" ? (
           <Resources
             key={w}
@@ -871,9 +896,21 @@ function Workspace({
             discuss={(target) => go("Messages", target)}
           />
         ) : tab === "Tasks" ? (
-          <Board key={w} client={client} dir={dir} kind="Tasks" />
+          <Board
+            key={w + focus}
+            client={client}
+            dir={dir}
+            kind="Tasks"
+            focus={focus}
+          />
         ) : tab === "Calendar" ? (
-          <Board key={w + "events"} client={client} dir={dir} kind="Events" />
+          <Board
+            key={w + "events" + focus}
+            client={client}
+            dir={dir}
+            kind="Events"
+            focus={focus}
+          />
         ) : tab === "Profile" ? (
           <article>
             <h1>My profile</h1>

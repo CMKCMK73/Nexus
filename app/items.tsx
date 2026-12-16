@@ -12,7 +12,13 @@ import { dateKey, period, localInstant, type Span } from "./dates";
 import { power } from "./model";
 import { driveReference } from "./drive";
 
-type Props = { room?: Room; dir: Directory; client: Client; kind: string };
+type Props = {
+  focus?: string;
+  room?: Room;
+  dir: Directory;
+  client: Client;
+  kind: string;
+};
 type Item = {
   id: string;
   conversation_id: string | null;
@@ -29,7 +35,7 @@ type Item = {
 };
 const stages = ["Open", "In progress", "Done"];
 const priorities = ["Low", "Normal", "High", "Urgent"];
-export function Board({ room, dir, client, kind }: Props) {
+export function Board({ room, dir, client, kind, focus }: Props) {
   const tasks = kind === "Tasks",
     w = dir.space.id,
     me = dir.me.user_id;
@@ -45,7 +51,8 @@ export function Board({ room, dir, client, kind }: Props) {
   const [now, tick] = useState(() => Date.now());
   const [span, setSpan] = useState<Span>("Month");
   const [date, setDate] = useState(() => new Date());
-  const dated = (!tasks && !room) || mode === "Calendar";
+  const [targetId, pick] = useState(focus);
+  const dated = !targetId && ((!tasks && !room) || mode === "Calendar");
   function changeDate(day: Date, next: Span) {
     list([]);
     ready(false);
@@ -66,6 +73,7 @@ export function Board({ room, dir, client, kind }: Props) {
       )
       .eq("workspace_id", w)
       .eq("kind", kind);
+    if (targetId) query = query.eq("id", targetId);
     if (dated) {
       const { start, end } = period(date, span);
       query = query
@@ -92,7 +100,7 @@ export function Board({ room, dir, client, kind }: Props) {
     setRooms(access.data ?? []);
     ready(true);
     if (rows.error || access.error) report("Could not refresh this view.");
-  }, [client, room, w, me, filter, kind, limit, dated, date, span]);
+  }, [client, room, w, me, filter, kind, limit, dated, date, span, targetId]);
   useEffect(() => {
     let pending: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
@@ -351,7 +359,12 @@ export function Board({ room, dir, client, kind }: Props) {
   return (
     <section className={"channelBoard" + (dated ? " calendar-main" : "")}>
       {room ? <h2>{kind}</h2> : <h1>{tasks ? kind : "Calendar"}</h1>}
-      {tasks && (
+      {targetId && (
+        <button className="outline" onClick={() => pick("")}>
+          Show all {kind.toLowerCase()}
+        </button>
+      )}
+      {tasks && !targetId && (
         <div className="task-controls">
           <select
             aria-label="Task layout"
@@ -392,7 +405,7 @@ export function Board({ room, dir, client, kind }: Props) {
           counts={counts}
         />
       )}
-      {(room?.writable || !room) && (
+      {!targetId && (room?.writable || !room) && (
         <details open={!!room} className="new-item">
           <summary>{tasks ? "New task" : "New event"}</summary>
           <form onSubmit={add}>

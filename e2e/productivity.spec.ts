@@ -84,6 +84,24 @@ test("workspace productivity", async ({ browser }) => {
       await page.getByLabel("Email address").fill(actor.email);
       await page.getByLabel("Password", { exact: true }).fill(password);
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(
+        page.getByRole("heading", {
+          name: "Welcome, " + (actor === a ? "Reed Vale" : "Jamie North"),
+        }),
+      ).toBeVisible();
+      await expect(page.getByText("No announcements yet.")).toBeVisible();
+      await expect(
+        page
+          .locator(".overview")
+          .getByText("Confidential roster", { exact: false }),
+      ).toHaveCount(actor === a ? 1 : 0);
+      await page.screenshot({
+        path: "test-results/home-" + (actor === a ? "desk" : "mobile") + ".png",
+      });
+      const checks = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(checks.violations.map((v) => v.id)).toEqual([]);
       await page.locator("nav").getByText("Tasks", { exact: true }).click();
     }
     await expect(desk.getByText("Confidential roster")).toBeVisible();
@@ -194,6 +212,42 @@ test("workspace productivity", async ({ browser }) => {
     expect(
       audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
     ).toEqual([]);
+    await mobile.locator("nav").getByText("Home", { exact: true }).click();
+    await expect(
+      mobile
+        .locator(".overview")
+        .getByText("Private reminder", { exact: false }),
+    ).toBeVisible();
+    await mobile.locator("nav").getByText("More", { exact: true }).click();
+    await mobile.locator("nav").getByText("Search and saved").click();
+    await mobile.getByLabel("Search category").selectOption("All");
+    await mobile.getByLabel("Search this workspace").fill("Confidential");
+    await expect(mobile.getByText("No matching results.")).toBeVisible();
+    await mobile.getByLabel("Search this workspace").fill("schedule");
+    await mobile
+      .locator(".results")
+      .getByText(/Prepare schedule/)
+      .click();
+    await expect(
+      mobile.getByLabel("Prepare schedule", { exact: true }),
+    ).toBeChecked();
+    await expect(
+      mobile.getByLabel("Private reminder", { exact: true }),
+    ).toHaveCount(0);
+    await mobile.getByText("Show all tasks").click();
+    await expect(
+      mobile.getByLabel("Private reminder", { exact: true }),
+    ).toBeVisible();
+    await desk.keyboard.press("Control+k");
+    await desk
+      .getByLabel("Find a member, workspace or page")
+      .fill("Shared practice");
+    await desk.keyboard.press("Enter");
+    await desk
+      .locator(".results")
+      .getByText(/Shared practice/)
+      .click();
+    await expect(desk.getByLabel("RSVP for Shared practice")).toBeVisible();
   } finally {
     await context.close();
     await small.close();

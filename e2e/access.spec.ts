@@ -138,8 +138,22 @@ test("adult workspace lifecycle", async ({ browser }) => {
       ),
     ).toBe(false);
     await desktop.getByLabel("Workspace", { exact: true }).selectOption(x);
+    await expect(desktop.getByLabel("Workspace", { exact: true })).toHaveValue(
+      x,
+    );
+    await expect(
+      desktop.getByLabel("Workspace", { exact: true }),
+    ).toBeEnabled();
+    await desktop.locator("nav").getByText("Members", { exact: true }).click();
     await expect(desktop.getByText("Morgan Park")).toBeVisible();
     await desktop.getByLabel("Workspace", { exact: true }).selectOption(w);
+    await expect(desktop.getByLabel("Workspace", { exact: true })).toHaveValue(
+      w,
+    );
+    await expect(
+      desktop.getByLabel("Workspace", { exact: true }),
+    ).toBeEnabled();
+    await desktop.locator("nav").getByText("Members", { exact: true }).click();
     await expect(desktop.getByText("River Lane")).toBeVisible();
     await desktop.getByLabel("Collapse sidebar").click();
     await desktop.getByLabel("Expand sidebar").click();
@@ -157,6 +171,7 @@ test("adult workspace lifecycle", async ({ browser }) => {
     await mobile.getByText("Refresh").click();
     await mobile.getByLabel("Display name").fill("Ellis West");
     await mobile.getByText("Accept invitation").click();
+    await mobile.locator("nav").getByText("Members", { exact: true }).click();
     await expect(mobile.getByText("River Lane")).toBeVisible();
     expect((await member.from("workspaces").select("id")).data).toEqual([
       { id: w },
@@ -276,12 +291,14 @@ test("adult workspace lifecycle", async ({ browser }) => {
       "teal",
     );
     await desktop.reload();
+    await desktop.locator("nav").getByText("Members", { exact: true }).click();
     await desktop.getByText("Ellis West").click();
     await expect(desktop.getByText("Policy debate")).toBeVisible();
     await desktop.getByLabel("Coach").click();
     await expect(desktop.getByLabel("Coach")).toBeChecked();
     await expect(desktop.getByRole("status")).toContainText("Roles saved");
     await desktop.getByLabel("Dismiss").click();
+    await mobile.locator("nav").getByText("Members", { exact: true }).click();
     await expect(mobile.getByText("River Lane")).toBeVisible();
     for (const [name, page] of [
       ["desktop", desktop],
@@ -1113,6 +1130,16 @@ test("adult workspace lifecycle", async ({ browser }) => {
     expect(calls).toBe(1);
     await vault.save(b.id, w, tokens);
     expect(await vault.remove(binding)).toBe(false);
+    const find = (section: string, phrase: string) =>
+      member
+        .rpc("find_content", { w, section, phrase, skip_rows: 0 })
+        .throwOnError();
+    expect((await find("All", "hidden")).data).toEqual([]);
+    expect(
+      (await find("Resources", "Briefing")).data.map(
+        (item: { target: string }) => item.target,
+      ),
+    ).toEqual([String(source.data)]);
     const traffic: string[] = [];
     mobile.on("request", (req) => {
       if (
@@ -1200,10 +1227,7 @@ test("adult workspace lifecycle", async ({ browser }) => {
       .getByLabel("Reference collection")
       .selectOption("saved");
     await expect(desktop.getByText(/No matching Drive/)).toBeVisible();
-    await desktop
-      .locator("nav")
-      .getByRole("button", { name: "Members", exact: true })
-      .click();
+    await desktop.locator("nav").getByText("Members", { exact: true }).click();
     await desktop.getByText("Ellis West").click();
 
     desktop.on("dialog", (d) => d.accept());

@@ -42,7 +42,7 @@ type Message = {
   created_at: string;
 };
 type Props = { client: Client; dir: Directory };
-export type Discussion = { channel: string; root: number };
+export type Discussion = { channel: string; root: number | null };
 export function Messages({
   client,
   dir,

@@ -1086,3 +1086,41 @@ summary {
   padding-block: 8px;
   cursor: pointer;
 }
+.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(325px, 100%), 1fr));
+  gap: 16px;
+}
+.overview section {
+  border-radius: 14px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.overview h2 {
+  margin-bottom: 12px;
+}
+.overview section button,
+.overview section a,
+.results a,
+.results > button {
+  display: block;
+  text-align: left;
+  color: var(--ink);
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  width: 100%;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+.overview section a,
+.results a {
+  text-underline-offset: 4px;
+}
+.overview section button:hover,
+.results > button:hover {
+  background: var(--panel);
+}
+.results {
+  margin-block: 20px;
+}
