@@ -12,7 +12,8 @@
     "local": "node scripts/local.mjs dev -H 127.0.0.1",
     "build:local": "node scripts/local.mjs build",
     "preview:seed": "node scripts/preview.mjs",
-    "provision:local": "node scripts/provision-local.mjs"
+    "provision:local": "node scripts/provision-local.mjs",
+    "preview:lab": "npm run build:local && node scripts/lab.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",
