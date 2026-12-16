@@ -331,6 +331,100 @@ test("workspace productivity", async ({ browser }) => {
     ).toBeTruthy();
     expect((await guest.rpc("poll_status", { pid })).data.named).toBeNull();
     await mobile.screenshot({ path: "test-results/poll.png" });
+    await desk.locator("nav").getByText("Forms", { exact: true }).click();
+    await desk.getByText("New form").click();
+    await desk
+      .getByRole("combobox", { name: "Audience", exact: true })
+      .selectOption(room);
+    await desk.getByLabel("Purpose").selectOption("Sign-up");
+    await desk.getByLabel("Form title").fill("Practice judges");
+    await desk
+      .getByLabel("Questions, one per line")
+      .fill("Preferred event?\nAvailable hours?");
+    await desk.getByLabel("Response limit").fill("1");
+    await desk.getByLabel("Close form at").fill(sample.deadline.slice(0, 16));
+    await desk.getByText("Publish form").click();
+    await expect(desk.getByText("No responses yet.")).toBeVisible();
+    await mobile.locator("nav").getByText("More", { exact: true }).click();
+    await mobile.locator("nav").getByText("Forms", { exact: true }).click();
+    await mobile.getByText("Practice judges").click();
+    await mobile.getByLabel("Preferred event?").fill("Impromptu");
+    await mobile.getByLabel("Available hours?").fill("Morning only");
+    await mobile.getByText("Submit response").click();
+    await expect(mobile.getByText("Response recorded.")).toBeVisible();
+    await desk.getByText("Refresh responses").click();
+    await desk.locator("summary").filter({ hasText: "Jamie North" }).click();
+    await expect(desk.getByText("Morning only")).toBeVisible();
+    const fid = (
+      await owner
+        .from("channel_forms")
+        .select("id")
+        .eq("workspace_id", w)
+        .single()
+    ).data!.id;
+    expect(
+      (
+        await owner.rpc("submit_channel_form", {
+          fid,
+          entries: ["Late", "Entry"],
+        })
+      ).error,
+    ).toBeTruthy();
+    expect((await guest.rpc("close_channel_form", { fid })).error).toBeTruthy();
+    const formArgs = {
+      w,
+      c: room,
+      subject: "Availability",
+      purpose: "Feedback",
+      prompts: ["When?"],
+      slots: 2,
+      deadline: sample.deadline,
+    };
+    const second = (await owner.rpc("create_channel_form", formArgs)).data;
+    expect(
+      (
+        await owner.rpc("submit_channel_form", {
+          fid: second,
+          entries: ["Friday"],
+        })
+      ).error,
+    ).toBeNull();
+    expect(
+      (await guest.from("form_answers").select("*").eq("form_id", second)).data,
+    ).toEqual([]);
+    expect(
+      (
+        await owner.rpc("submit_channel_form", {
+          fid: second,
+          entries: ["again"],
+        })
+      ).error,
+    ).toBeTruthy();
+    expect(
+      (await owner.rpc("close_channel_form", { fid: second })).error,
+    ).toBeNull();
+    expect(
+      (
+        await guest.rpc("submit_channel_form", {
+          fid: second,
+          entries: ["Late"],
+        })
+      ).error,
+    ).toBeTruthy();
+    const race = (
+      await owner.rpc("create_channel_form", { ...formArgs, slots: 1 })
+    ).data;
+    const attempts = await Promise.all(
+      [owner, guest].map((api) =>
+        api.rpc("submit_channel_form", { fid: race, entries: ["Sunday"] }),
+      ),
+    );
+    expect(attempts.filter((a) => !a.error)).toHaveLength(1);
+    expect(
+      (await new AxeBuilder({ page: mobile }).analyze()).violations.map(
+        (v) => v.id,
+      ),
+    ).toEqual([]);
   } finally {
     await context.close();
     await small.close();
