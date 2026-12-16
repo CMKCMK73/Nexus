@@ -473,6 +473,61 @@ test("workspace productivity", async ({ browser }) => {
         })
       ).data,
     ).toEqual([]);
+    const notifications = async () => {
+      const result = await guest.rpc("notification_feed", { w });
+      expect(result.error).toBeNull();
+      return result.data.items as {
+        category: string;
+        fresh: boolean;
+        target: string;
+      }[];
+    };
+    const feed = await notifications();
+    expect(feed.some((i) => i.category === "Announcement" && i.fresh)).toBe(
+      true,
+    );
+    expect(JSON.stringify(feed)).not.toContain("briefing");
+    expect(feed.some((i) => i.target === hidden)).toBe(false);
+    await mobile.locator("nav").getByText("More", { exact: true }).click();
+    await mobile
+      .locator("nav")
+      .getByRole("button", { name: "Notifications", exact: true })
+      .click();
+    await expect(mobile.getByText(/New · Announcement/)).toBeVisible();
+    await mobile.getByText("Mark all seen").click();
+    await expect(mobile.getByText("Mark all seen")).toBeDisabled();
+    await mobile.getByText("Snooze for an hour").click();
+    await expect(mobile.getByText("End snooze")).toBeVisible();
+    await mobile.getByText("Notification preferences").click();
+    await mobile.getByLabel("Announcement", { exact: true }).uncheck();
+    await mobile.getByText("Save preferences").click();
+    await expect(
+      mobile.locator(".inbox .item").filter({ hasText: "Announcement" }),
+    ).toHaveCount(0);
+    expect(
+      (await notifications()).some((i) => i.category === "Announcement"),
+    ).toBe(false);
+    expect(
+      (await owner.from("inbox_preferences").select("*").eq("workspace_id", w))
+        .data,
+    ).toEqual([]);
+    await guest
+      .from("inbox_preferences")
+      .update({ categories: ["Announcement"] })
+      .eq("workspace_id", w)
+      .throwOnError();
+    expect((await notifications())[0].fresh).toBe(false);
+    await guest
+      .from("room_preferences")
+      .upsert({
+        workspace_id: w,
+        user_id: b.id,
+        conversation_id: room,
+        muted: true,
+        favorite: false,
+      })
+      .throwOnError();
+    expect(await notifications()).toEqual([]);
   } finally {
     await context.close();
     await small.close();

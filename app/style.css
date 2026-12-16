@@ -1145,3 +1145,23 @@ summary {
 .ballot li small {
   display: block;
 }
+@media (min-width: 721px) {
+  .shell aside nav {
+    overflow-y: auto;
+    min-height: 80px;
+  }
+}
+@media (max-width: 720px) {
+  .shell nav[data-expanded="true"] {
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+}
+.inbox fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.inbox .check {
+  min-height: 40px;
+}

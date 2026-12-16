@@ -25,6 +25,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Home, SearchView } from "./overview";
+import { Notifications, useInbox } from "./inbox";
+import { Bell } from "lucide-react";
 import { Forms } from "./forms";
 import { ClipboardList } from "lucide-react";
 import { Polls } from "./polls";
@@ -550,6 +552,7 @@ function Workspace({
     me.user_id,
     tab === "Members",
   );
+  const notifications = useInbox(client, w, tab === "Notifications");
   const prefKey = "appearance:" + w + ":" + me.user_id;
   const [accent, setAccent] = useState(
     () => localStorage.getItem(prefKey) || "workspace",
@@ -570,6 +573,7 @@ function Workspace({
     "Search and saved",
     "Polls",
     "Forms",
+    "Notifications",
     "Profile",
     ...(admin ? ["Administration"] : []),
   ];
@@ -583,6 +587,7 @@ function Workspace({
     BookMarked,
     Vote,
     ClipboardList,
+    Bell,
     UserRound,
     Settings2,
   ];
@@ -770,6 +775,9 @@ function Workspace({
               >
                 <Icon />
                 <span>{title}</span>
+                {title === "Notifications" && notifications.badge && (
+                  <strong aria-label="New updates">●</strong>
+                )}
               </button>
             );
           })}
@@ -800,6 +808,14 @@ function Workspace({
         </header>
         {tab === "Home" ? (
           <Home client={client} dir={dir} visit={visit} />
+        ) : tab === "Notifications" ? (
+          <Notifications
+            client={client}
+            dir={dir}
+            visit={visit}
+            inbox={notifications}
+            thread={(channel, root) => go("Messages", { channel, root })}
+          />
         ) : tab === "Forms" ? (
           <Forms client={client} dir={dir} />
         ) : tab === "Polls" ? (
