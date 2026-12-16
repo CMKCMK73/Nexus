@@ -2,7 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
-import { randomUUID } from "node:crypto";
+import { grantStore } from "../app/server/grants";
+import { viewerMetadata, fileScope } from "../app/server/viewer";
+import { randomBytes, randomUUID } from "node:crypto";
 test("adult workspace lifecycle", async ({ browser }) => {
   test.setTimeout(150000);
   const status = JSON.parse(
@@ -910,6 +912,64 @@ test("adult workspace lifecycle", async ({ browser }) => {
       source.data,
     ]);
     expect((await library(x)).data).toEqual([]);
+    const vault = grantStore(admin, randomBytes(32));
+    const tokens = {
+      accessToken: randomUUID(),
+      refreshToken: randomUUID(),
+      expiresAt: Date.now() + 120000,
+      scopes: [fileScope],
+    };
+    const original = await vault.save(b.id, w, tokens);
+    const binding = { user: b.id, workspace: w, connection: original };
+    for (const client of [owner, member, pub()]) {
+      expect(
+        (await client.rpc("read_drive_grant", { w, account: b.id })).error,
+      ).toBeTruthy();
+      expect(
+        (
+          await client.rpc("remove_drive_grant", {
+            w,
+            account: b.id,
+            connection: original,
+          })
+        ).error,
+      ).toBeTruthy();
+      expect(
+        (
+          await client.rpc("write_drive_grant", {
+            w,
+            account: b.id,
+            connection: original,
+            sealed: "invalid",
+            previous: null,
+          })
+        ).error,
+      ).toBeTruthy();
+    }
+    expect(await vault.resolve(b.id, x)).toBeNull();
+    let calls = 0;
+    const checkDrive = () =>
+      viewerMetadata(
+        member,
+        { workspace: w, message: source.data, file: "round-notes" },
+        vault.resolve,
+        async () => {
+          calls++;
+          return Response.json({
+            id: "round-notes",
+            name: "Round notes",
+            mimeType: "application/pdf",
+            trashed: false,
+          });
+        },
+      );
+    expect((await checkDrive()).state).toBe("ready");
+    expect(await vault.remove(binding)).toBe(true);
+    await expect(vault.save(b.id, w, tokens, original)).rejects.toThrow();
+    expect((await checkDrive()).state).toBe("connect");
+    expect(calls).toBe(1);
+    await vault.save(b.id, w, tokens);
+    expect(await vault.remove(binding)).toBe(false);
     const traffic: string[] = [];
     mobile.on("request", (req) => {
       if (
@@ -1013,6 +1073,7 @@ test("adult workspace lifecycle", async ({ browser }) => {
       await expect(desktop.locator(".details p").first()).toContainText(state);
       if (state === "active")
         await expect(mobile.locator(".shell")).toBeVisible();
+      expect(!!(await vault.resolve(b.id, w))).toBe(state === "active");
       if (state !== "active") {
         expect((await library(w)).data).toEqual([]);
         await expect(mobile.getByText("Your invitations")).toBeVisible();
