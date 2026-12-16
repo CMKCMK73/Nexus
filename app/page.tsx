@@ -25,7 +25,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Home, SearchView } from "./overview";
-import { House, BookMarked } from "lucide-react";
+import { Polls } from "./polls";
+import { House, BookMarked, Vote } from "lucide-react";
 import { Board } from "./items";
 import { CalendarDays, Ellipsis, ListChecks } from "lucide-react";
 import { Resources } from "./resources";
@@ -565,6 +566,7 @@ function Workspace({
     "Tasks",
     "Calendar",
     "Search and saved",
+    "Polls",
     "Profile",
     ...(admin ? ["Administration"] : []),
   ];
@@ -576,6 +578,7 @@ function Workspace({
     ListChecks,
     CalendarDays,
     BookMarked,
+    Vote,
     UserRound,
     Settings2,
   ];
@@ -793,6 +796,8 @@ function Workspace({
         </header>
         {tab === "Home" ? (
           <Home client={client} dir={dir} visit={visit} />
+        ) : tab === "Polls" ? (
+          <Polls client={client} dir={dir} />
         ) : tab === "Search and saved" ? (
           <SearchView
             client={client}

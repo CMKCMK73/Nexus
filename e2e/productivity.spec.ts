@@ -248,6 +248,89 @@ test("workspace productivity", async ({ browser }) => {
       .getByText(/Shared practice/)
       .click();
     await expect(desk.getByLabel("RSVP for Shared practice")).toBeVisible();
+    const actorClient = async (email: string) => {
+      const api = createClient(
+        config.API_URL,
+        config.PUBLISHABLE_KEY || config.ANON_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } },
+      );
+      expect(
+        (await api.auth.signInWithPassword({ email, password })).error,
+      ).toBeNull();
+      return api;
+    };
+    const owner = await actorClient(a.email),
+      guest = await actorClient(b.email);
+    const sample = {
+      w,
+      c: hidden,
+      subject: "Select your slots",
+      options: ["Monday", "Tuesday"],
+      hidden: false,
+      multi: true,
+      deadline: new Date(Date.now() + 86400000).toISOString(),
+    };
+    const secret = await owner.rpc("make_poll", sample);
+    expect(secret.error).toBeNull();
+    expect(
+      (await guest.rpc("poll_status", { pid: secret.data })).error,
+    ).toBeTruthy();
+    expect(
+      (await guest.rpc("cast_vote", { pid: secret.data, answers: [1] })).error,
+    ).toBeTruthy();
+    expect(
+      (await guest.from("polls").select("id").eq("id", secret.data)).data,
+    ).toEqual([]);
+    expect(
+      (await owner.rpc("cast_vote", { pid: secret.data, answers: [1, 1] }))
+        .error,
+    ).toBeTruthy();
+    expect(
+      (await owner.rpc("cast_vote", { pid: secret.data, answers: [1, 2] }))
+        .error,
+    ).toBeNull();
+    expect(
+      (await owner.rpc("poll_status", { pid: secret.data })).data.named,
+    ).toEqual([{ person: a.id, answers: [1, 2] }]);
+    await desk.locator("nav").getByText("Polls", { exact: true }).click();
+    await desk.getByText("New poll").click();
+    await desk
+      .getByRole("combobox", { name: "Audience", exact: true })
+      .selectOption(room);
+    await desk.getByLabel("Question").fill("Which practice venue?");
+    await desk.getByLabel("Choices, one per line").fill("Library\nAuditorium");
+    await desk.getByLabel("Close voting at").fill(sample.deadline.slice(0, 16));
+    await desk.getByText("Publish poll").click();
+    await expect(desk.getByText("Close poll", { exact: true })).toBeVisible();
+    await mobile.locator("nav").getByText("More", { exact: true }).click();
+    await mobile.locator("nav").getByText("Polls", { exact: true }).click();
+    await mobile.getByText("Which practice venue?").click();
+    await mobile.getByLabel("Library").check();
+    await mobile.getByText("Submit vote").click();
+    await expect(mobile.getByText("Vote recorded.")).toBeVisible();
+    const pid = (
+      await guest.from("polls").select("id").eq("workspace_id", w).single()
+    ).data!.id;
+    expect(
+      (await guest.rpc("cast_vote", { pid, answers: [2] })).error,
+    ).toBeTruthy();
+    expect((await guest.rpc("close_poll", { pid })).error).toBeTruthy();
+    expect((await guest.rpc("poll_status", { pid })).data.totals).toBeNull();
+    sql(
+      "do $$ begin if not exists(select from nexus_private.poll_receipts where poll_id='" +
+        pid +
+        "' and named_choices is null) then raise exception 'Unexpected receipt';end if;end $$;",
+    );
+    desk.once("dialog", (d) => d.accept());
+    await desk.getByText("Close poll", { exact: true }).click();
+    await expect(desk.getByText("Voting closed.")).toBeVisible();
+    await mobile.getByText("Refresh results").click();
+    await expect(mobile.getByText("Library · 1")).toBeVisible();
+    expect(
+      (await owner.rpc("cast_vote", { pid, answers: [2] })).error,
+    ).toBeTruthy();
+    expect((await guest.rpc("poll_status", { pid })).data.named).toBeNull();
+    await mobile.screenshot({ path: "test-results/poll.png" });
   } finally {
     await context.close();
     await small.close();

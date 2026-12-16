@@ -1124,3 +1124,24 @@ summary {
 .results {
   margin-block: 20px;
 }
+.polls {
+  overflow-wrap: anywhere;
+}
+.polls summary {
+  min-height: 38px;
+  cursor: pointer;
+}
+.ballot fieldset {
+  min-width: 0;
+  margin: 1rem 0;
+  border: 0;
+  padding: 0;
+}
+.ballot .check input {
+  height: 24px;
+  width: 24px;
+  flex: none;
+}
+.ballot li small {
+  display: block;
+}
