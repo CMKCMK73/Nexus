@@ -24,6 +24,8 @@ import {
   ChevronRight,
   ArrowLeft,
 } from "lucide-react";
+import { Board } from "./items";
+import { ListChecks } from "lucide-react";
 import { Resources } from "./resources";
 import { FolderOpen } from "lucide-react";
 import { Messages, type Discussion } from "./messages";
@@ -540,10 +542,18 @@ function Workspace({
     "Members",
     "Messages",
     "Resources",
+    "Tasks",
     "Profile",
     ...(admin ? ["Administration"] : []),
   ];
-  const icons = [Users, MessageSquare, FolderOpen, UserRound, Settings2];
+  const icons = [
+    Users,
+    MessageSquare,
+    FolderOpen,
+    ListChecks,
+    UserRound,
+    Settings2,
+  ];
   const [team, setTeam] = useState(""),
     [event, setEvent] = useState("");
   const mine = dir.contacts.find((v) => v.user_id === me.user_id);
@@ -847,6 +857,8 @@ function Workspace({
             w={w}
             discuss={(target) => go("Messages", target)}
           />
+        ) : tab === "Tasks" ? (
+          <Board key={w} client={client} dir={dir} kind="Tasks" />
         ) : tab === "Profile" ? (
           <article>
             <h1>My profile</h1>

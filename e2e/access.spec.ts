@@ -839,9 +839,81 @@ test("adult workspace lifecycle", async ({ browser }) => {
     await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
     await audit(desktop, "tasks");
     await desktop.getByLabel("Task title").fill("Bring ballots");
+    await desktop
+      .getByRole("combobox", { name: "Priority", exact: true })
+      .selectOption("High");
+    await desktop.getByText("Assign members", { exact: true }).click();
+    await desktop.locator(".new-item").getByLabel("Ellis West").check();
+    await desktop.locator(".new-item").getByLabel("River Lane").check();
+    await desktop
+      .getByLabel("Google Drive link (optional)")
+      .fill("https://docs.google.com/document/d/ballots/edit");
     await desktop.getByText("Add task").click();
-    await desktop.getByLabel("Bring ballots").click();
-    await expect(desktop.getByLabel("Bring ballots")).toBeChecked();
+    const taskRow = desktop
+      .locator(".work-item")
+      .filter({ hasText: "Bring ballots" });
+    await expect(taskRow).toContainText("High priority");
+    await expect(taskRow.getByRole("link")).toHaveAttribute(
+      "href",
+      "https://docs.google.com/document/d/ballots",
+    );
+    await mobile.getByLabel("Channel view").selectOption("Tasks");
+    await mobile.getByLabel("Task filter").selectOption("Assigned to me");
+    await mobile.getByLabel("Task layout").selectOption("Board");
+    await mobile
+      .getByLabel("Status for Bring ballots")
+      .selectOption("In progress");
+    await expect(desktop.getByLabel("Status for Bring ballots")).toHaveValue(
+      "In progress",
+    );
+    await audit(mobile, "assigned board");
+    const createdTask = await member
+      .from("channel_items")
+      .select("id,revision")
+      .eq("title", "Bring ballots")
+      .single();
+    expect(createdTask.data?.revision).toBe(2);
+    expect(
+      (
+        await member
+          .from("channel_items")
+          .update({ stage: "Done" })
+          .eq("id", createdTask.data!.id)
+          .eq("revision", 1)
+          .select("id")
+      ).data,
+    ).toEqual([]);
+    expect(
+      (
+        await owner.from("channel_items").insert({
+          workspace_id: w,
+          conversation_id: secret.data,
+          author: a.id,
+          kind: "Tasks",
+          title: "Private",
+          assignees: [b.id],
+        })
+      ).error?.code,
+    ).toBe("42501");
+    expect(
+      (
+        await owner.from("channel_items").insert({
+          workspace_id: w,
+          conversation_id: general,
+          author: a.id,
+          kind: "Tasks",
+          title: "Invalid",
+          assignees: [c.id],
+        })
+      ).error?.code,
+    ).toBe("42501");
+    await desktop.getByLabel("Bring ballots", { exact: true }).click();
+    await expect(
+      desktop.getByLabel("Bring ballots", { exact: true }),
+    ).toBeChecked();
+    await expect(
+      mobile.getByLabel("Bring ballots", { exact: true }),
+    ).toBeChecked();
     await tabs.getByRole("button", { name: "Events", exact: true }).click();
     await desktop.getByLabel("Event title").fill("Practice round");
     await desktop.getByLabel("Starts at").fill("2027-04-01T12:30");

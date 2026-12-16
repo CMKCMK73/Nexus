@@ -939,3 +939,79 @@ summary {
   padding: 0;
   color: var(--ink);
 }
+
+.task-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.task-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.task-grid section {
+  min-width: 0;
+  background: var(--panel);
+  padding: 12px;
+  border-radius: 14px;
+}
+.task-grid .work-item {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 8px 0;
+  padding: 12px;
+}
+.new-item {
+  margin: 14px 0;
+  max-width: 650px;
+}
+.new-item form {
+  padding-block: 14px;
+  gap: 12px;
+}
+.new-item summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.work-item {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-item a {
+  color: var(--ink);
+}
+.work-item select {
+  width: fit-content;
+}
+.work-item[draggable="true"] {
+  cursor: grab;
+}
+@media (max-width: 420px) {
+  .shell nav {
+    gap: 0;
+  }
+  .shell nav button[aria-label="Administration"] span {
+    font-size: 0;
+  }
+  .shell nav button[aria-label="Administration"] span::after {
+    content: "Admin";
+    font-size: 10px;
+  }
+}
+.new-item .check,
+.work-item label,
+.new-item summary {
+  min-height: 32px;
+  line-height: 1.6;
+}
+.new-item .check input,
+.work-item label input {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  margin-right: 8px;
+}

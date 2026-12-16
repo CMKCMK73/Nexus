@@ -1,0 +1,167 @@
+import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { createClient } from "@supabase/supabase-js";
+import AxeBuilder from "@axe-core/playwright";
+test("workspace productivity", async ({ browser }) => {
+  test.setTimeout(100000);
+  const config = JSON.parse(
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }),
+  );
+  if (
+    config.API_URL !== "http://127.0.0.1:54321" ||
+    config.linked_project_ref !== "nfghvsuawjftwgnhngox"
+  )
+    throw Error("Local Nexus only");
+  const admin = createClient(config.API_URL, config.SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const w = randomUUID(),
+    room = randomUUID(),
+    hidden = randomUUID(),
+    password = randomUUID() + "aB7!";
+  const ids: string[] = [];
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    timezoneId: "America/New_York",
+  });
+  const small = await browser.newContext({
+    viewport: { width: 360, height: 790 },
+    timezoneId: "America/Chicago",
+    colorScheme: "dark",
+  });
+  async function user() {
+    const email = randomUUID() + "@example.test";
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+    });
+    if (error || !data.user) throw Error("Failed local test setup");
+    ids.push(data.user.id);
+    return { email, id: data.user.id };
+  }
+  function sql(input: string) {
+    execFileSync(
+      "docker",
+      [
+        "exec",
+        "-i",
+        "supabase_db_Nexus",
+        "psql",
+        "-X",
+        "-U",
+        "postgres",
+        "-v",
+        "ON_ERROR_STOP=1",
+      ],
+      { input, stdio: ["pipe", "ignore", "pipe"] },
+    );
+  }
+  try {
+    const a = await user(),
+      b = await user();
+    sql(`begin;
+ insert into workspaces(id,name) values ('${w}','Test chapter');
+ insert into memberships(workspace_id,user_id,display_name,status,adult_verified_at)
+ values ('${w}','${a.id}','Reed Vale','active',now()),('${w}','${b.id}','Jamie North','active',now());
+ insert into assignments select workspace_id,'${a.id}',id from roles where workspace_id='${w}' and kind='owner';
+ insert into assignments select workspace_id,'${b.id}',id from roles where workspace_id='${w}' and kind='guest';
+ insert into conversations(id,workspace_id,name,private,creator) values ('${room}','${w}','planning',false,'${a.id}'),('${hidden}','${w}','private team',true,'${a.id}');
+ insert into participants values ('${w}','${hidden}','${a.id}');
+ insert into channel_items(workspace_id,conversation_id,author,kind,title) values ('${w}','${hidden}','${a.id}','Tasks','Confidential roster');
+ commit;`);
+    const desk = await context.newPage(),
+      mobile = await small.newPage();
+    for (const [page, actor] of [
+      [desk, a],
+      [mobile, b],
+    ] as const) {
+      await page.goto("http://127.0.0.1:3000");
+      await page.getByLabel("Email address").fill(actor.email);
+      await page.getByLabel("Password", { exact: true }).fill(password);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.locator("nav").getByText("Tasks", { exact: true }).click();
+    }
+    await expect(desk.getByText("Confidential roster")).toBeVisible();
+    await desk.getByText("New task", { exact: true }).click();
+    await desk
+      .getByRole("combobox", { name: "Conversation", exact: true })
+      .selectOption(room);
+    await desk.getByLabel("Task title").fill("Prepare schedule");
+    await desk.getByText("Assign members").click();
+    await desk.getByLabel("Jamie North").check();
+    await desk.getByLabel("Due date (optional)").fill("2027-06-15T10:00");
+    await desk.getByText("Add task", { exact: true }).click();
+    await expect(
+      mobile.getByText("Prepare schedule", { exact: true }),
+    ).toBeVisible();
+    await expect(mobile.getByText("Confidential roster")).toHaveCount(0);
+    await expect(mobile.locator(".work-item")).toContainText("9:00");
+    await mobile.getByLabel("Task layout").selectOption("Board");
+    await mobile
+      .getByLabel("Status for Prepare schedule")
+      .selectOption("In progress");
+    await expect(desk.getByLabel("Status for Prepare schedule")).toHaveValue(
+      "In progress",
+    );
+    await desk.getByLabel("Task layout").selectOption("Board");
+    await desk
+      .locator(".work-item")
+      .filter({ hasText: "Prepare schedule" })
+      .dragTo(
+        desk.locator(".task-grid section").filter({
+          has: desk.getByRole("heading", { name: "Done", exact: true }),
+        }),
+      );
+    await expect(
+      mobile.getByLabel("Prepare schedule", { exact: true }),
+    ).toBeChecked();
+    for (const [page, label] of [
+      [desk, "desk"],
+      [mobile, "mobile"],
+    ] as const) {
+      await page.screenshot({ path: "test-results/board-" + label + ".png" });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      const result = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(
+        result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+      ).toEqual([]);
+    }
+  } finally {
+    await context.close();
+    await small.close();
+    const cleanup = [
+      "participants",
+      "conversations",
+      "settings_audit",
+      "membership_audit",
+      "assignments",
+      "roles",
+      "memberships",
+      "workspaces",
+    ]
+      .map(
+        (t) =>
+          "delete from " +
+          t +
+          " where " +
+          (t === "workspaces" ? "id" : "workspace_id") +
+          "='" +
+          w +
+          "';",
+      )
+      .join("\n");
+    sql("begin;" + cleanup + "commit;");
+    for (const id of ids) await admin.auth.admin.deleteUser(id);
+  }
+});
