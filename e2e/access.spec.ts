@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { grantStore } from "../app/server/grants";
 import { viewerMetadata, fileScope } from "../app/server/viewer";
-import { randomBytes, randomUUID } from "node:crypto";
+import { driveConsent } from "../app/server/consent";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 test("adult workspace lifecycle", async ({ browser }) => {
   test.setTimeout(150000);
   const status = JSON.parse(
@@ -919,6 +920,75 @@ test("adult workspace lifecycle", async ({ browser }) => {
       expiresAt: Date.now() + 120000,
       scopes: [fileScope],
     };
+    const config = {
+      clientId: "synthetic",
+      clientSecret: randomUUID(),
+      key: randomBytes(32),
+      origin: url,
+    };
+    let rounds = 0,
+      challenge = "";
+    const provider = driveConsent(admin, config, async (endpoint, init) => {
+      rounds++;
+      const form = init!.body as URLSearchParams;
+      if (String(endpoint).endsWith("/revoke")) {
+        expect(form.get("token") === tokens.refreshToken).toBe(true);
+        return new Response("", { status: 200 });
+      }
+      if (form.get("grant_type") === "authorization_code") {
+        expect(
+          createHash("sha256")
+            .update(form.get("code_verifier")!)
+            .digest("base64url") === challenge,
+        ).toBe(true);
+        return Response.json({
+          scope: fileScope,
+          token_type: "Bearer",
+          refresh_token: tokens.refreshToken,
+          access_token: randomUUID(),
+          expires_in: 10,
+        });
+      }
+      expect(form.get("refresh_token") === tokens.refreshToken).toBe(true);
+      return Response.json({
+        token_type: "Bearer",
+        access_token: randomUUID(),
+        expires_in: 3600,
+      });
+    });
+    const authorization = new URL(await provider.start(b.id, w));
+    const nonce = authorization.searchParams.get("state")!;
+    challenge = authorization.searchParams.get("code_challenge")!;
+    expect(authorization.searchParams.get("scope")).toBe(fileScope);
+    expect(authorization.searchParams.get("code_challenge_method")).toBe(
+      "S256",
+    );
+    expect(authorization.searchParams.get("redirect_uri")).toBe(
+      url + "/drive-return",
+    );
+    await expect(provider.finish(a.id, w, nonce, "fake")).rejects.toThrow();
+    await expect(
+      provider.finish(b.id, w, "x".repeat(43), "fake"),
+    ).rejects.toThrow();
+    expect(rounds).toBe(0);
+    await provider.finish(b.id, w, nonce, "fake");
+    await expect(provider.finish(b.id, w, nonce, "fake")).rejects.toThrow();
+    const renewed = await provider.resolve(b.id, w);
+    expect(!!renewed && renewed.expiresAt > Date.now() + 120000).toBe(true);
+    expect(rounds).toBe(2);
+    expect(await provider.disconnect(b.id, w)).toBe("disconnected");
+    expect(await provider.resolve(b.id, w)).toBeNull();
+    expect(rounds).toBe(3);
+    expect(
+      (
+        await member.rpc("drive_challenge", {
+          w,
+          account: b.id,
+          fingerprint: "a".repeat(64),
+          consume: false,
+        })
+      ).error,
+    ).toBeTruthy();
     const original = await vault.save(b.id, w, tokens);
     const binding = { user: b.id, workspace: w, connection: original };
     for (const client of [owner, member, pub()]) {

@@ -78,6 +78,16 @@ export function unseal(
 // client. Use the authenticated identity from the request, never an input ID.
 export function grantStore(server: Client, key: Buffer) {
   if (key.length !== 32) throw Error("Expected a 256-bit Drive key");
+  async function read(user: string, workspace: string) {
+    const { data, error } = await server
+      .rpc("read_drive_grant", { w: workspace, account: user })
+      .maybeSingle<{ connection_id: string; envelope: string }>();
+    if (error) throw Error("Could not read delegated credentials");
+    if (!data) return null;
+    const binding = { user, workspace, connection: data.connection_id };
+    const tokens = unseal(key, binding, data.envelope);
+    return { binding, tokens };
+  }
   return {
     async save(
       user: string,
@@ -98,17 +108,12 @@ export function grantStore(server: Client, key: Buffer) {
       return connection;
     },
     async resolve(user: string, workspace: string) {
-      const { data, error } = await server
-        .rpc("read_drive_grant", { w: workspace, account: user })
-        .maybeSingle<{ connection_id: string; envelope: string }>();
-      if (error) throw Error("Could not read delegated credentials");
-      if (!data) return null;
-      const binding = { user, workspace, connection: data.connection_id };
-      const { accessToken, expiresAt, scopes } = unseal(
-        key,
+      const entry = await read(user, workspace);
+      if (!entry) return null;
+      const {
         binding,
-        data.envelope,
-      );
+        tokens: { accessToken, expiresAt, scopes },
+      } = entry;
       return {
         ...binding,
         kind: "individual" as const,
@@ -116,6 +121,38 @@ export function grantStore(server: Client, key: Buffer) {
         expiresAt,
         scopes,
       };
+    },
+    async take(binding: Binding) {
+      const current = await read(binding.user, binding.workspace);
+      if (
+        !current ||
+        current.binding.connection !== binding.connection ||
+        !(await this.remove(binding))
+      )
+        return null;
+      return current.tokens.refreshToken;
+    },
+    async renew(
+      binding: Binding,
+      refresh: (tokens: Tokens) => Promise<Tokens | null>,
+    ) {
+      const { user, workspace, connection } = binding;
+      const current = await read(user, workspace);
+      if (!current || current.binding.connection !== connection)
+        return this.resolve(user, workspace);
+      const next = await refresh(current.tokens);
+      if (!next) await this.remove(binding);
+      else {
+        try {
+          await this.save(user, workspace, next, connection);
+        } catch {
+          const latest = await this.resolve(user, workspace);
+          if (latest?.connection === connection)
+            throw Error("Refresh unavailable");
+          return latest;
+        }
+      }
+      return this.resolve(user, workspace);
     },
     async remove({ user, workspace, connection }: Binding) {
       const { data, error } = await server.rpc("remove_drive_grant", {

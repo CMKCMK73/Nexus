@@ -15,3 +15,9 @@ The resource library currently opens shared references in Google. Google control
 With the existing local Nexus stack running and migrations through 021 installed, run `npm run preview:lab`. On a Mac, `scripts/Open-Nexus.command` opens a running preview or builds and starts one. Visit http://127.0.0.1:3100/ and open Owner, Coach and Guest in separate tabs. Each tab has a separate origin on ports 3101–3103. General is shared. Only Owner can post announcements. Coach can also post in practice. Staff is initially private to Owner and Coach.
 
 This is a local-only test harness. Anyone with access to the computer can sign into these synthetic accounts. Keep it on loopback, use fictional data and never expose these ports through a tunnel. The account launcher is separate from the normal application. Restarting renews the three lab passwords and preserves messages and permission changes. Reopen the account links after a restart. The running preview keeps its own build snapshot while development continues. Stop it with Ctrl+C in its terminal.
+
+## Optional Google Drive connection
+
+Disabled by default. The server requires the five NEXUS_DRIVE variables listed in .env.example. Use a dedicated 32-byte base64 encryption key and a server credential for the same database as the app. Keep these values in server-only configuration. Use an approved web OAuth client with the exact origin plus /drive-return registered. The local development origin is http://127.0.0.1:3000. Redact query strings in request logs before using a real OAuth client. The static test club serves links only.
+
+The integration requests https://www.googleapis.com/auth/drive.file for individually authorized files. No central access or sharing changes are enabled. Local tests simulate Google. Live consent and revocation still require verification.

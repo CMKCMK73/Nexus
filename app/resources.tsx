@@ -1,3 +1,4 @@
+import { Connection, FileDetails } from "./drive-client";
 import { useEffect, useState } from "react";
 import {
   ExternalLink,
@@ -27,6 +28,7 @@ export function Resources({
   w: string;
   discuss: (d: Discussion) => void;
 }) {
+  const [connected, change] = useState(false);
   const [opening, start] = useState(false);
   async function openThread(post: Post) {
     start(true);
@@ -117,6 +119,7 @@ export function Resources({
   return (
     <article className="library">
       <h1>Resources</h1>
+      <Connection client={client} w={w} change={change} />
       <p>
         Drive links from conversations you can read. Google checks file access
         when you open a link.
@@ -190,19 +193,24 @@ export function Resources({
               <p>{referenceCaption(post.body)}</p>
             )}
             {links.map((link, i) => (
-              <a
-                key={link.href}
-                href={link.href}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                {link.kind} ·{" "}
-                {link.id.length > 20
-                  ? link.id.slice(0, 8) + "…" + link.id.slice(-5)
-                  : link.id}
-                {links.length > 1 ? " (" + (i + 1) + ")" : ""}{" "}
-                <ExternalLink aria-hidden size={15} />
-              </a>
+              <div key={link.href}>
+                <a href={link.href} rel="noopener noreferrer" target="_blank">
+                  {link.kind} ·{" "}
+                  {link.id.length > 20
+                    ? link.id.slice(0, 8) + "…" + link.id.slice(-5)
+                    : link.id}
+                  {links.length > 1 ? " (" + (i + 1) + ")" : ""}{" "}
+                  <ExternalLink aria-hidden size={15} />
+                </a>
+                {connected && (
+                  <FileDetails
+                    client={client}
+                    w={w}
+                    file={link.id}
+                    message={post.id}
+                  />
+                )}
+              </div>
             ))}
             <div className="discussion-links">
               <button
