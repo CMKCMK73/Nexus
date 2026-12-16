@@ -8,7 +8,7 @@ import {
 import type { Client, Directory } from "./api";
 import type { Room } from "./rooms";
 import { CalendarControls } from "./period";
-import { dateKey, period, localInstant, type Span } from "./dates";
+import { dateKey, period, localInstant, occurrences, type Span } from "./dates";
 import { power } from "./model";
 import { driveReference } from "./drive";
 
@@ -41,6 +41,7 @@ export function Board({ room, dir, client, kind, focus }: Props) {
     me = dir.me.user_id;
   const [items, list] = useState<Item[]>([]),
     [rooms, setRooms] = useState<Room[]>([]);
+  const [cadence, repeat] = useState("Once");
   const [target, choose] = useState(""),
     [error, report] = useState(""),
     [busy, wait] = useState(false);
@@ -181,6 +182,16 @@ export function Board({ room, dir, client, kind, focus }: Props) {
       report("Choose a valid time in your time zone.");
       return;
     }
+    const dates =
+      cadence === "Once"
+        ? [instant]
+        : occurrences(date, cadence, Number(data.get("count")));
+    if (!dates) {
+      report(
+        "Choose a valid start and 2–52 dates. Check for times skipped by daylight saving.",
+      );
+      return;
+    }
     const title = String(data.get("title")).trim();
     if (!title) {
       report("Enter a title.");
@@ -188,21 +199,24 @@ export function Board({ room, dir, client, kind, focus }: Props) {
     }
     wait(true);
     report("");
-    const result = await client.from("channel_items").insert({
-      workspace_id: w,
-      conversation_id: selected?.id ?? null,
-      author: me,
-      kind,
-      title,
-      at_time: instant,
-      drive_url: link?.href ?? null,
-      priority: data.get("priority") ?? "Normal",
-      assignees: data.getAll("assignee"),
-    });
+    const result = await client.from("channel_items").insert(
+      dates.map((at_time) => ({
+        workspace_id: w,
+        conversation_id: selected?.id ?? null,
+        author: me,
+        kind,
+        title,
+        at_time,
+        drive_url: link?.href ?? null,
+        priority: data.get("priority") ?? "Normal",
+        assignees: data.getAll("assignee"),
+      })),
+    );
     if (result.error)
       report("Could not save. Check the channel and selected members.");
     else {
       form.reset();
+      repeat("Once");
       if (!room) choose("");
       if (dated && instant) changeDate(new Date(instant), span);
       if (dated && !instant) view("List");
@@ -436,11 +450,44 @@ export function Board({ room, dir, client, kind, focus }: Props) {
               <input
                 type="datetime-local"
                 name="date"
-                required={!tasks}
+                required={!tasks || cadence !== "Once"}
                 defaultValue={dated ? dateKey(date) + "T12:00" : undefined}
                 key={dated ? dateKey(date) : "free"}
               />
             </label>
+            <label>
+              Repeat
+              <select value={cadence} onChange={(e) => repeat(e.target.value)}>
+                {["Once", "Daily", "Weekly", "Every two weeks", "Monthly"].map(
+                  (c) => (
+                    <option key={c}>{c}</option>
+                  ),
+                )}
+              </select>
+            </label>
+            {cadence !== "Once" && (
+              <>
+                <label>
+                  Total occurrences
+                  <input
+                    name="count"
+                    type="number"
+                    required
+                    min={2}
+                    max={52}
+                    defaultValue={4}
+                  />
+                </label>
+                <small>
+                  Includes the first date. Each occurrence is independent and
+                  uses the same local time in{" "}
+                  {Intl.DateTimeFormat().resolvedOptions().timeZone}.
+                  {cadence === "Monthly"
+                    ? " Short months use their last day."
+                    : ""}
+                </small>
+              </>
+            )}
             {tasks && (
               <>
                 <label>

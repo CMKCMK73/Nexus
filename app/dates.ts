@@ -42,3 +42,36 @@ export function localInstant(value: string) {
     return null;
   return date.toISOString();
 }
+
+// Anchor every date to the original day and local time, including after DST
+// or a short month. Reject the batch if any wall time does not exist.
+export function occurrences(value: string, cadence: string, count: number) {
+  const first = localInstant(value);
+  if (
+    !first ||
+    !Number.isInteger(count) ||
+    count < 2 ||
+    count > 52 ||
+    !["Daily", "Weekly", "Every two weeks", "Monthly"].includes(cadence)
+  )
+    return null;
+  const anchor = new Date(first),
+    days = cadence === "Daily" ? 1 : cadence === "Weekly" ? 7 : 14;
+  const dates: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const month = anchor.getMonth() + i,
+      year = anchor.getFullYear();
+    const day =
+      cadence === "Monthly"
+        ? new Date(
+            year,
+            month,
+            Math.min(anchor.getDate(), new Date(year, month + 1, 0).getDate()),
+          )
+        : dayAt(anchor, days * i);
+    const instant = localInstant(dateKey(day) + value.slice(10));
+    if (!instant) return null;
+    dates.push(instant);
+  }
+  return dates;
+}

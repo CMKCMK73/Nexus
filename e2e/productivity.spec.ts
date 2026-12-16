@@ -528,6 +528,42 @@ test("workspace productivity", async ({ browser }) => {
       })
       .throwOnError();
     expect(await notifications()).toEqual([]);
+    await desk.locator("nav").getByText("Calendar", { exact: true }).click();
+    await desk.getByLabel("Go to date").fill("2027-03-07");
+    await desk.getByText("New event", { exact: true }).click();
+    await desk
+      .getByRole("combobox", { name: "Conversation", exact: true })
+      .selectOption("personal");
+    await desk.getByLabel("Event title").fill("Practice series");
+    await desk.getByLabel("Starts at").fill("2027-03-07T10:00");
+    await desk
+      .getByRole("combobox", { name: "Repeat", exact: true })
+      .selectOption("Weekly");
+    await desk.getByLabel("Total occurrences").fill("3");
+    await desk.getByText("Add event", { exact: true }).click();
+    await expect(
+      desk.getByText("Practice series", { exact: true }),
+    ).toHaveCount(3);
+    const sessions = (
+      await owner
+        .from("channel_items")
+        .select("at_time")
+        .eq("workspace_id", w)
+        .eq("title", "Practice series")
+        .order("at_time")
+    ).data!;
+    expect(sessions.map((s) => new Date(s.at_time).getUTCHours())).toEqual([
+      15, 14, 14,
+    ]);
+    expect(
+      (
+        await guest
+          .from("channel_items")
+          .select("at_time")
+          .eq("workspace_id", w)
+          .eq("title", "Practice series")
+      ).data,
+    ).toEqual([]);
   } finally {
     await context.close();
     await small.close();

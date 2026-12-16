@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateKey, period, navigate, localInstant } from "../app/dates.ts";
+import {
+  dateKey,
+  occurrences,
+  period,
+  navigate,
+  localInstant,
+} from "../app/dates.ts";
 test("calendar ranges include leap day and navigate year boundaries", () => {
   const day = new Date(2028, 1, 29);
   const month = period(day, "Month");
@@ -26,6 +32,29 @@ test("local calendar days follow DST and reject nonexistent local times", () => 
     }
     assert.equal(localInstant("2027-03-14T02:30"), null);
     assert.equal(localInstant("2027-03-14T03:30"), "2027-03-14T07:30:00.000Z");
+  } finally {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  }
+});
+test("recurrence keeps local hours and restores the requested month day", () => {
+  const tz = process.env.TZ;
+  try {
+    process.env.TZ = "America/New_York";
+    assert.deepEqual(occurrences("2027-03-07T10:00", "Weekly", 2), [
+      "2027-03-07T15:00:00.000Z",
+      "2027-03-14T14:00:00.000Z",
+    ]);
+    assert.equal(occurrences("2027-03-07T02:30", "Weekly", 3), null);
+    assert.deepEqual(
+      occurrences("2028-01-31T12:00", "Monthly", 3).map((v) => v.slice(0, 10)),
+      ["2028-01-31", "2028-02-29", "2028-03-31"],
+    );
+    assert.equal(occurrences("2028-01-31T12:00", "Daily", 53), null);
+    assert.equal(
+      occurrences("2028-01-31T12:00", "Every two weeks", 3)[2].slice(0, 10),
+      "2028-02-28",
+    );
   } finally {
     if (tz === undefined) delete process.env.TZ;
     else process.env.TZ = tz;
