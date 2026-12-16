@@ -425,10 +425,60 @@ test("workspace productivity", async ({ browser }) => {
         (v) => v.id,
       ),
     ).toEqual([]);
+    sql("update conversations set announcements=true where id='" + room + "';");
+    await owner
+      .rpc("post_message", {
+        w,
+        c: room,
+        token: randomUUID(),
+        content: "Tournament briefing",
+      })
+      .throwOnError();
+    const post_id = (
+      await owner
+        .from("messages")
+        .select("id")
+        .eq("conversation_id", room)
+        .single()
+    ).data!.id;
+    const ack = { post_id, expected: 1, accept: true };
+    await mobile.locator("nav").getByText("Messages", { exact: true }).click();
+    await mobile.getByText("planning", { exact: false }).first().click();
+    await mobile.getByText("Announcement acknowledgments").click();
+    await mobile.getByText("Acknowledge announcement", { exact: true }).click();
+    await expect(mobile.getByText(/Acknowledged on/)).toBeVisible();
+    expect((await guest.rpc("announcement_receipts", ack)).data).toHaveLength(
+      1,
+    );
+    expect(
+      (await owner.rpc("announcement_receipts", { ...ack, accept: false }))
+        .data[0].person,
+    ).toBe(b.id);
+    expect(
+      (
+        await owner.rpc("revise", {
+          mid: post_id,
+          expected: 1,
+          replacement: "Updated briefing",
+        })
+      ).error,
+    ).toBeNull();
+    expect((await guest.rpc("announcement_receipts", ack)).error).toBeTruthy();
+    expect(
+      (
+        await owner.rpc("announcement_receipts", {
+          ...ack,
+          expected: 2,
+          accept: false,
+        })
+      ).data,
+    ).toEqual([]);
   } finally {
     await context.close();
     await small.close();
     const cleanup = [
+      "read_states",
+      "messages",
       "participants",
       "conversations",
       "settings_audit",

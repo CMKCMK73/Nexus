@@ -1,3 +1,4 @@
+import { Receipt } from "./receipt";
 import { useDraft } from "./draft";
 import { Views } from "./views";
 import { Share, DriveLink } from "./references";
@@ -770,6 +771,14 @@ function Timeline({
                       </form>
                     ) : (
                       <Body text={formatTags(m.body, labels)} />
+                    )}
+                    {room.announcements && !m.parent_id && (
+                      <Receipt
+                        key={m.version}
+                        client={client}
+                        dir={dir}
+                        message={m}
+                      />
                     )}
                     {history?.id === m.id && (
                       <details open>
