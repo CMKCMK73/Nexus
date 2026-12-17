@@ -721,6 +721,65 @@ test("workspace productivity", async ({ browser }) => {
         })
       ).error,
     ).toBeTruthy();
+    const first = (
+      await owner
+        .from("channel_items")
+        .select("id")
+        .eq("workspace_id", w)
+        .eq("title", "Prepare schedule")
+        .single()
+    ).data!.id;
+    await owner
+      .from("channel_items")
+      .update({ stage: "Open" })
+      .eq("id", first)
+      .throwOnError();
+    await desk.locator("nav").getByText("Tasks", { exact: true }).click();
+    const related = desk
+      .locator(".work-item")
+      .filter({ hasText: "Reserve the room" });
+    await related.getByText("Prerequisites (0)").click();
+    await related.getByLabel("Require Prepare schedule").click();
+    await expect(related.getByText("Prerequisites (1)")).toBeVisible();
+    expect(
+      (
+        await owner
+          .from("channel_items")
+          .update({ prerequisites: [linked.id] })
+          .eq("id", first)
+      ).error,
+    ).toBeTruthy();
+    const confidential = (
+      await owner
+        .from("channel_items")
+        .select("id")
+        .eq("conversation_id", hidden)
+        .single()
+    ).data!.id;
+    expect(
+      (
+        await owner
+          .from("channel_items")
+          .update({ prerequisites: [confidential] })
+          .eq("id", linked.id)
+      ).error,
+    ).toBeTruthy();
+    await related
+      .getByLabel("Status for Reserve the room")
+      .selectOption("Done");
+    await expect(desk.getByText(/Finish the prerequisites/)).toBeVisible();
+    await guest
+      .from("channel_items")
+      .update({ stage: "Done" })
+      .eq("id", first)
+      .throwOnError();
+    await expect(related.getByText("Prepare schedule · Done")).toBeVisible();
+    await related
+      .getByLabel("Status for Reserve the room")
+      .selectOption("Done");
+    await expect(
+      related.getByLabel("Reserve the room", { exact: true }),
+    ).toBeChecked();
   } finally {
     await context.close();
     await small.close();

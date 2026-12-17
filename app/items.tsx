@@ -1,3 +1,4 @@
+import { Dependencies } from "./dependencies";
 import { Steps, StepFields, taskDetails } from "./steps";
 import { Comments } from "./item-thread";
 import { Attendance } from "./attendance";
@@ -26,6 +27,7 @@ type Props = {
 type Item = {
   id: string;
   conversation_id: string | null;
+  prerequisites: string[];
   steps: string[];
   labels: string[];
   completed_steps: number[];
@@ -79,7 +81,7 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
     let query = client
       .from("channel_items")
       .select(
-        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,steps,labels,completed_steps,discussion_id,capacity,event_responses(person,response)",
+        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,prerequisites,steps,labels,completed_steps,discussion_id,capacity,event_responses(person,response)",
       )
       .eq("workspace_id", w)
       .eq("kind", kind);
@@ -253,7 +255,9 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
       .single();
     if (result.error)
       report(
-        "This item changed or access was removed. Review the latest version.",
+        result.error.message.includes("Incomplete prerequisite")
+          ? "Finish the prerequisites before completing this task."
+          : "This item changed or access was removed. Review the latest version.",
       );
     await load();
     wait(false);
@@ -334,6 +338,14 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
         )}
         {tasks && (
           <Steps item={item} client={client} enabled={enabled} load={load} />
+        )}
+        {tasks && (
+          <Dependencies
+            item={item}
+            client={client}
+            enabled={enabled}
+            load={load}
+          />
         )}
         {item.at_time && (
           <small>
