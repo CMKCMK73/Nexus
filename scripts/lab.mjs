@@ -113,10 +113,12 @@ function serve(port) {
     if (path === "/")
       return send(
         "text/html",
-        app.replace(
-          /<title>.*?<\/title>/,
-          "<title>Nexus · " + role.label + "</title>",
-        ),
+        app
+          .replace(/<link[^>]*rel="manifest"[^>]*>/g, "")
+          .replace(
+            /<title>.*?<\/title>/,
+            "<title>Nexus · " + role.label + "</title>",
+          ),
       );
     if (entries.has(path)) return send(...entries.get(path));
     return send("text/plain", "Not found", 404);

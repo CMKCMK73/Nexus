@@ -20,18 +20,48 @@ export function Metrics({ client, w }: { client: Client; w: string }) {
     [data, set] = useState<Stats | null>(null),
     [error, report] = useState(false);
   const ticket = useRef(0);
-  const load = useCallback(async () => {
-    const n = ++ticket.current;
-    const result = await client.rpc("workspace_activity", { w, days });
-    if (n !== ticket.current) return;
-    set(result.error ? null : result.data);
-    report(!!result.error);
-  }, [client, w, days]);
+  const load = useCallback(
+    async (download = false) => {
+      const n = ++ticket.current;
+      const result = await client.rpc("workspace_activity", { w, days });
+      if (n !== ticket.current) return;
+      set(result.error ? null : result.data);
+      report(!!result.error);
+      if (download && !result.error && result.data?.days === days) {
+        const stats: Stats = result.data;
+        const rows = [
+          ["period_days", "as_of_utc", ...Object.keys(names)],
+          [
+            days,
+            new Date(stats.as_of).toISOString(),
+            ...(Object.keys(names) as (keyof typeof names)[]).map((k) =>
+              Number(stats[k]),
+            ),
+          ],
+        ];
+        const url = URL.createObjectURL(
+          new Blob([rows.map((row) => row.join(",")).join("\r\n")], {
+            type: "text/csv;charset=utf-8",
+          }),
+        );
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "nexus-activity-" + days + "d.csv";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    },
+    [client, w, days],
+  );
   useEffect(() => {
+    const requests = ticket;
     const sync = () => void load();
     queueMicrotask(sync);
     window.addEventListener("nexus-access", sync);
-    return () => window.removeEventListener("nexus-access", sync);
+    return () => {
+      requests.current++;
+      window.removeEventListener("nexus-access", sync);
+    };
   }, [load]);
   return (
     <section className="metrics">
@@ -54,6 +84,13 @@ export function Metrics({ client, w }: { client: Client; w: string }) {
         </select>
         <button className="outline" onClick={() => void load()}>
           Refresh activity
+        </button>
+        <button
+          className="outline"
+          disabled={data?.days !== days}
+          onClick={() => void load(true)}
+        >
+          Download totals (CSV)
         </button>
       </div>
       {error ? (

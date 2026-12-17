@@ -1118,7 +1118,7 @@ function Workspace({
           admin && (
             <article>
               <h1>Administration</h1>
-              <Metrics client={client} w={w} />
+              <Metrics key={w} client={client} w={w} />
               <Review client={client} dir={dir} />
               <Applications client={client} w={w} />
               <form

@@ -1368,6 +1368,20 @@ test("workspace productivity", async ({ browser }) => {
         .filter({ hasText: "Messages including replies" })
         .locator("dd"),
     ).toHaveText(String(publicCount));
+    const [reportDownload] = await Promise.all([
+      desk.waitForEvent("download"),
+      desk.getByRole("button", { name: "Download totals (CSV)" }).click(),
+    ]);
+    expect(reportDownload.suggestedFilename()).toBe("nexus-activity-90d.csv");
+    const totals = (await readFile(await reportDownload.path(), "utf8")).split(
+      "\r\n",
+    );
+    expect(totals).toHaveLength(2);
+    expect(totals[0]).toBe(
+      "period_days,as_of_utc,members,pending,channels,messages,contributors,replies,tasks,events",
+    );
+    expect(totals[1]).toMatch(/^90,[0-9T:.Z-]+(,\d+){8}$/);
+    expect(Number(totals[1].split(",")[5])).toBe(publicCount);
     const restrictedRoom = (
       await owner.rpc("new_channel", {
         w,
