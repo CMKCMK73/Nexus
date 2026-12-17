@@ -43,7 +43,12 @@ li{margin:8px 0}small{font-weight:600;color:#535977}
 <section>${people.map((p) => `<article><small>${p.label}</small><h2>${p.name}</h2><p>${p.help}</p><a href="http://${host}:${p.port}/enter" target="_blank" rel="noopener noreferrer">Open ${p.label} ↗</a></article>`).join("")}</section>
 <h2>Try these together</h2><ol><li>In each tab, open <b>Messages → general</b>. Send a message, reply in a thread and add a reaction.</li>
 <li>Compare the message box in <b>practice</b> and <b>announcements</b> across accounts.</li>
-<li>As Owner, open <b>staff → Conversation details → Manage channel access</b>. Add Taylor, check the Guest tab, then remove Taylor.</li></ol>
+<li>As Owner, open <b>staff → Conversation details → Manage channel access</b>. Add Taylor, check the Guest tab, then remove Taylor.</li>
+<li>In <b>Tasks</b>, assign Taylor a task in general. Try changing its status as Guest and checking the Owner tab.</li>
+<li>Create a weekly <b>Calendar</b> event in general. Try a Guest RSVP and compare the two attendance views.</li>
+<li>Publish a <b>Poll</b> in general. Vote as Guest, close it as Owner and refresh the results. Try a limited sign-up under <b>Forms</b>.</li>
+<li>Post in announcements. As Guest, open <b>Notifications</b>, refresh, open the announcement and acknowledge it. As Owner, check its acknowledgments.</li></ol>
+<p>On a phone, use <b>More</b> for additional sections. Use the search button to jump between pages.</p>
 <p>These are starting permissions. Changes and messages persist locally. Anyone using this computer can open these test accounts. Use fictional content only.</p></main></html>`;
 let lab;
 function serve(port) {
@@ -78,6 +83,8 @@ function serve(port) {
     }
     if (req.method !== "GET") return reject();
     if (!role) return path === "/" ? send("text/html", home) : reject();
+    if (path === "/api/drive")
+      return send("application/json", JSON.stringify({ state: "disabled" }));
     if (path === "/enter")
       return send(
         "text/html",

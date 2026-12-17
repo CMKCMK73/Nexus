@@ -193,6 +193,17 @@ test("workspace productivity", async ({ browser }) => {
     await expect(desk.getByText("Jamie North · Going")).toBeVisible();
     await mobile.getByLabel("RSVP for Shared practice").selectOption("Maybe");
     await expect(desk.getByText("Jamie North · Maybe")).toBeVisible();
+    await desk.getByText("Attendance", { exact: true }).click();
+    await desk.getByLabel("Attendance for Jamie North").selectOption("Present");
+    await expect(desk.getByLabel("Attendance for Jamie North")).toHaveValue(
+      "Present",
+    );
+    await desk.getByLabel("Attendance for Reed Vale").selectOption("Late");
+    await expect(desk.getByLabel("Attendance for Reed Vale")).toHaveValue(
+      "Late",
+    );
+    await mobile.getByText("My attendance").click();
+    await expect(mobile.getByText(/Present ·/)).toBeVisible();
     await mobile.screenshot({ path: "test-results/calendar.png" });
     for (const span of ["Week", "Day", "Agenda"]) {
       await mobile.getByLabel("Calendar view").selectOption(span);
@@ -261,6 +272,28 @@ test("workspace productivity", async ({ browser }) => {
     };
     const owner = await actorClient(a.email),
       guest = await actorClient(b.email);
+    const records = await guest
+      .from("attendance")
+      .select("person,outcome,event_id")
+      .eq("workspace_id", w);
+    expect(records.data).toHaveLength(1);
+    expect(records.data![0]).toMatchObject({
+      person: b.id,
+      outcome: "Present",
+    });
+    expect(
+      (
+        await guest.rpc("record_attendance", {
+          e: records.data![0].event_id,
+          member_id: b.id,
+          mark: "Excused",
+        })
+      ).error,
+    ).toBeTruthy();
+    expect(
+      (await owner.from("attendance").select("person").eq("workspace_id", w))
+        .data,
+    ).toHaveLength(2);
     const sample = {
       w,
       c: hidden,

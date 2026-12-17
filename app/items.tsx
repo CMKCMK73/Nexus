@@ -1,3 +1,4 @@
+import { Attendance } from "./attendance";
 import {
   useState,
   useCallback,
@@ -342,6 +343,9 @@ export function Board({ room, dir, client, kind, focus }: Props) {
               ))}
             </details>
           </div>
+        )}
+        {!tasks && source && (
+          <Attendance client={client} dir={dir} room={source} event={item} />
         )}
         {link && (
           <a href={link.href} target="_blank" rel="noopener noreferrer">

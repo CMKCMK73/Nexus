@@ -12,7 +12,9 @@ The resource library currently opens shared references in Google. Google control
 
 ## Try three accounts in one browser
 
-With the existing local Nexus stack running and migrations through 021 installed, run `npm run preview:lab`. On a Mac, `scripts/Open-Nexus.command` opens a running preview or builds and starts one. Visit http://127.0.0.1:3100/ and open Owner, Coach and Guest in separate tabs. Each tab has a separate origin on ports 3101–3103. General is shared. Only Owner can post announcements. Coach can also post in practice. Staff is initially private to Owner and Coach.
+With the existing local Nexus stack running and all checked-in migrations applied locally, run `npm run preview:lab`. On a Mac, `scripts/Open-Nexus.command` opens a running preview or builds and starts one. Visit http://127.0.0.1:3100/ and open Owner, Coach and Guest in separate tabs. Each tab has a separate origin on ports 3101–3103. General is shared. Only Owner can post announcements. Coach can also post in practice. Staff is initially private to Owner and Coach.
+
+Try shared tasks and calendar events in general. Compare private entries, RSVP and attendance across tabs. Polls, Forms and Notifications are under More on narrow screens. For anonymous polls, totals appear after closure. Small groups may still infer individual choices. The preview does not send external email or connect to Google.
 
 This is a local-only test harness. Anyone with access to the computer can sign into these synthetic accounts. Keep it on loopback, use fictional data and never expose these ports through a tunnel. The account launcher is separate from the normal application. Restarting renews the three lab passwords and preserves messages and permission changes. Reopen the account links after a restart. The running preview keeps its own build snapshot while development continues. Stop it with Ctrl+C in its terminal.
 
