@@ -23,6 +23,7 @@ type Props = {
 type Item = {
   id: string;
   conversation_id: string | null;
+  capacity: number | null;
   event_responses: { person: string; response: string }[];
   title: string;
   author: string;
@@ -71,7 +72,7 @@ export function Board({ room, dir, client, kind, focus }: Props) {
     let query = client
       .from("channel_items")
       .select(
-        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,event_responses(person,response)",
+        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,capacity,event_responses(person,response)",
       )
       .eq("workspace_id", w)
       .eq("kind", kind);
@@ -208,6 +209,7 @@ export function Board({ room, dir, client, kind, focus }: Props) {
         kind,
         title,
         at_time,
+        capacity: data.get("capacity") ? Number(data.get("capacity")) : null,
         drive_url: link?.href ?? null,
         priority: data.get("priority") ?? "Normal",
         assignees: data.getAll("assignee"),
@@ -262,13 +264,26 @@ export function Board({ room, dir, client, kind, focus }: Props) {
           person: me,
           response,
         });
-    if (result.error) report("Could not save RSVP. Check your access.");
+    if (result.error)
+      report(
+        result.error.message.includes("Sign-up full")
+          ? "The last spot has been taken. Choose another response."
+          : "Could not save RSVP. Check your access.",
+      );
     await load();
     wait(false);
   }
   function card(item: Item) {
     const source = rooms.find((r) => r.id === item.conversation_id);
     if (!source && item.conversation_id) return null;
+    const remaining =
+      item.capacity === null
+        ? null
+        : Math.max(
+            0,
+            item.capacity -
+              item.event_responses.filter((r) => r.response === "Going").length,
+          );
     const enabled =
       tasks &&
       (source?.writable ?? item.author === me) &&
@@ -315,6 +330,12 @@ export function Board({ room, dir, client, kind, focus }: Props) {
         )}
         {!tasks && source && (
           <div>
+            {remaining !== null && (
+              <small>
+                {remaining} of {item.capacity} spots left. Choose Going to
+                reserve a spot.
+              </small>
+            )}
             <label>
               RSVP
               <select
@@ -330,7 +351,18 @@ export function Board({ room, dir, client, kind, focus }: Props) {
                   Choose a response
                 </option>
                 {["Going", "Maybe", "Declined"].map((r) => (
-                  <option key={r}>{r}</option>
+                  <option
+                    disabled={
+                      r === "Going" &&
+                      remaining === 0 &&
+                      !item.event_responses.some(
+                        (a) => a.person === me && a.response === "Going",
+                      )
+                    }
+                    key={r}
+                  >
+                    {r}
+                  </option>
                 ))}
               </select>
             </label>
@@ -459,6 +491,18 @@ export function Board({ room, dir, client, kind, focus }: Props) {
                 key={dated ? dateKey(date) : "free"}
               />
             </label>
+            {!tasks && !personal && (
+              <label>
+                Sign-up limit (optional)
+                <input
+                  type="number"
+                  name="capacity"
+                  min={1}
+                  max={500}
+                  placeholder="Unlimited"
+                />
+              </label>
+            )}
             <label>
               Repeat
               <select value={cadence} onChange={(e) => repeat(e.target.value)}>

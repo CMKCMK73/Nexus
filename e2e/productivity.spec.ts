@@ -186,13 +186,21 @@ test("workspace productivity", async ({ browser }) => {
       .selectOption(room);
     await desk.getByLabel("Event title").fill("Shared practice");
     await desk.getByLabel("Starts at").fill("2027-06-15T10:00");
+    await desk.getByLabel("Sign-up limit (optional)").fill("1");
     await desk.getByText("Add event", { exact: true }).click();
     await expect(mobile.locator(".work-item")).toContainText("9:00");
     await mobile.getByLabel("RSVP for Shared practice").selectOption("Going");
+    await expect(desk.getByText(/0 of 1 spots left/)).toBeVisible();
+    await expect(
+      desk
+        .getByLabel("RSVP for Shared practice")
+        .locator('option:has-text("Going")'),
+    ).toHaveJSProperty("disabled", true);
     await desk.getByText("Responses (1)").click();
     await expect(desk.getByText("Jamie North · Going")).toBeVisible();
     await mobile.getByLabel("RSVP for Shared practice").selectOption("Maybe");
     await expect(desk.getByText("Jamie North · Maybe")).toBeVisible();
+    await expect(desk.getByText(/1 of 1 spots left/)).toBeVisible();
     await desk.getByText("Attendance", { exact: true }).click();
     await desk.getByLabel("Attendance for Jamie North").selectOption("Present");
     await expect(desk.getByLabel("Attendance for Jamie North")).toHaveValue(
@@ -294,6 +302,27 @@ test("workspace productivity", async ({ browser }) => {
       (await owner.from("attendance").select("person").eq("workspace_id", w))
         .data,
     ).toHaveLength(2);
+    const event_id = records.data![0].event_id;
+    const competition = await Promise.all([
+      owner
+        .from("event_responses")
+        .insert({ event_id, workspace_id: w, person: a.id, response: "Going" }),
+      guest
+        .from("event_responses")
+        .update({ response: "Going" })
+        .eq("event_id", event_id)
+        .eq("person", b.id),
+    ]);
+    expect(competition.filter((r) => !r.error)).toHaveLength(1);
+    expect(
+      (
+        await owner
+          .from("event_responses")
+          .select("person")
+          .eq("event_id", event_id)
+          .eq("response", "Going")
+      ).data,
+    ).toHaveLength(1);
     const sample = {
       w,
       c: hidden,
