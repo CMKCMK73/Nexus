@@ -1,4 +1,4 @@
-import { Connection, FileDetails } from "./drive-client";
+import { Connection, FileDetails, DriveBrowser } from "./drive-client";
 import { useEffect, useState } from "react";
 import {
   ExternalLink,
@@ -120,6 +120,7 @@ export function Resources({
     <article className="library">
       <h1>Resources</h1>
       <Connection client={client} w={w} change={change} />
+      {connected && <DriveBrowser client={client} w={w} />}
       <p>
         Drive links from conversations you can read. Google checks file access
         when you open a link.

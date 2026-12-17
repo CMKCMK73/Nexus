@@ -26,6 +26,8 @@ export async function driveRequest(
     url?: string;
     name?: string;
     mimeType?: string;
+    files?: Entry[];
+    cursor?: string;
   }>;
 }
 type Props = { client: Client; w: string };
@@ -169,5 +171,137 @@ export function FileDetails({
       </button>
       <p aria-live="polite">{detail}</p>
     </div>
+  );
+}
+
+type Entry = { id: string; name: string; folder: boolean };
+export function DriveBrowser({ client, w }: Props) {
+  const [page, set] = useState<{
+    path: Entry[];
+    files: Entry[];
+    term: string;
+    cursor: string;
+  } | null>(null);
+  const [term, search] = useState("");
+  const [busy, wait] = useState(false);
+  const [note, report] = useState("");
+  async function load(path: Entry[], query = "", cursor = "") {
+    wait(true);
+    report("");
+    try {
+      const result = await driveRequest(client, w, "browse", {
+        folder: path.at(-1)?.id,
+        term: query,
+        cursor,
+      });
+      if (result.state !== "ready" || !result.files) {
+        set(null);
+        report(
+          result.state === "busy"
+            ? "Google is busy. Wait a minute before trying again."
+            : result.state === "reconnect"
+              ? "Reconnect your Drive account to continue."
+              : "Drive unavailable. Try again later.",
+        );
+        return;
+      }
+      search(query);
+      set({
+        path,
+        term: query,
+        cursor: result.cursor ?? "",
+        files: cursor
+          ? [...(page?.files ?? []), ...result.files]
+          : result.files,
+      });
+    } catch {
+      set(null);
+      report("Drive unavailable. Try again later.");
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section
+      aria-label="Browse personal Drive"
+      style={{ overflowWrap: "anywhere" }}
+    >
+      <p>
+        Only files authorized for Nexus appear here. A folder may have more
+        items in Google Drive.
+      </p>
+      <div className="tools">
+        <button disabled={busy} onClick={() => load([])}>
+          All authorized files
+        </button>
+        {page?.path.map((folder, i) => (
+          <button
+            className="outline"
+            disabled={busy}
+            key={folder.id}
+            onClick={() => load(page.path.slice(0, i + 1))}
+          >
+            {folder.name}
+          </button>
+        ))}
+      </div>
+      {page && (
+        <>
+          <form
+            className="tools"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!busy) void load(page.path, term.trim());
+            }}
+          >
+            <input
+              type="search"
+              aria-label="Drive filename starts with"
+              placeholder="Filename starts with"
+              maxLength={100}
+              value={term}
+              disabled={busy}
+              onChange={(e) => search(e.target.value)}
+            />
+            <button disabled={busy}>Search Drive</button>
+          </form>
+          <ul>
+            {page.files.map((item) => (
+              <li key={item.id}>
+                {item.folder ? (
+                  <button
+                    className="outline"
+                    disabled={busy}
+                    onClick={() => load([...page.path, item])}
+                  >
+                    {item.name}
+                  </button>
+                ) : (
+                  <a
+                    href={"https://drive.google.com/open?id=" + item.id}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {item.name} ↗
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!page.files.length && !page.cursor && (
+            <p>No authorized files found here.</p>
+          )}
+          {page.cursor && (
+            <button
+              disabled={busy}
+              onClick={() => load(page.path, page.term, page.cursor)}
+            >
+              More Drive files
+            </button>
+          )}
+        </>
+      )}
+      <p role="status">{busy ? "Loading Drive…" : note}</p>
+    </section>
   );
 }

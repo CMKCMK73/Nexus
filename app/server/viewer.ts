@@ -12,7 +12,7 @@ type Grant = {
   accessToken: string;
   expiresAt: number;
 };
-type Resolve = (user: string, workspace: string) => Promise<Grant | null>;
+export type Resolve = (user: string, workspace: string) => Promise<Grant | null>;
 type Result =
   | { state: "ready"; name: string; mimeType: string }
   | { state: "unavailable" | "connect" | "reconnect" | "retry" | "shortcut" };

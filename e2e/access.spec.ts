@@ -1215,6 +1215,30 @@ test("adult workspace lifecycle", async ({ browser }) => {
           .single()
       ).data?.parent_id,
     ).toBe(source.data);
+    await desktop.route("**/api/drive", async (route) => {
+      const request = route.request();
+      if (request.method() === "GET")
+        return route.fulfill({ json: { state: "enabled" } });
+      const { action, folder, cursor, term } = request.postDataJSON();
+      if (action === "status")
+        return route.fulfill({ json: { state: "connected" } });
+      if (action !== "browse") return route.fulfill({ status: 400 });
+      return route.fulfill({
+        json: {
+          state: "ready",
+          cursor: folder && !cursor && !term ? "more" : "",
+          files: folder
+            ? [
+                {
+                  id: cursor ? "second" : "first",
+                  name: cursor ? "Agenda" : term ? "Research" : "Schedule",
+                  folder: false,
+                },
+              ]
+            : [{ id: "club", name: "Club files", folder: true }],
+        },
+      });
+    });
     await desktop
       .locator("nav")
       .getByRole("button", { name: "Resources" })
@@ -1222,6 +1246,22 @@ test("adult workspace lifecycle", async ({ browser }) => {
     await expect(
       desktop.locator(".library").getByText(/private-only/),
     ).toBeVisible();
+    const drive = desktop.getByRole("region", {
+      name: "Browse personal Drive",
+    });
+    await drive.getByText("All authorized files").click();
+    await drive.getByText("Club files").click();
+    await drive.getByText("More Drive files").click();
+    await expect(drive.getByText(/Agenda/)).toHaveAttribute(
+      "href",
+      "https://drive.google.com/open?id=second",
+    );
+    await drive.getByRole("searchbox").fill("Res");
+    await drive.getByText("Search Drive").click();
+    await expect(drive.getByText(/Research/)).toBeVisible();
+    await drive.getByText("All authorized files").click();
+    await expect(drive.getByText(/Research/)).toHaveCount(0);
+    await desktop.unroute("**/api/drive");
     await desktop
       .locator(".library")
       .getByLabel("Reference collection")

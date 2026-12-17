@@ -1,3 +1,4 @@
+import { browse } from "../../server/browse";
 import { createClient } from "@supabase/supabase-js";
 import { driveConsent } from "../../server/consent";
 import { viewerMetadata } from "../../server/viewer";
@@ -61,7 +62,8 @@ export async function POST(req: Request) {
       return reply("invalid", 413);
     const text = await req.text();
     if (text.length > 12000) return reply("invalid", 413);
-    const { action, w, state, code, file, message } = JSON.parse(text);
+    const input = JSON.parse(text);
+    const { action, w, state, code, file, message } = input;
     if (
       typeof w !== "string" ||
       !/^([a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(w)
@@ -81,17 +83,29 @@ export async function POST(req: Request) {
       error,
     } = await client.auth.getUser(authorization.slice(7));
     if (!user || error) return reply("denied", 401);
-    const member = await client
-      .from("memberships")
-      .select("status")
-      .eq("workspace_id", w)
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .maybeSingle();
+    const membership = () =>
+      client
+        .from("memberships")
+        .select("status")
+        .eq("workspace_id", w)
+        .eq("user_id", user.id)
+        .eq("status", "active")
+        .maybeSingle();
+    const member = await membership();
     if (member.error || !member.data) return reply("denied", 403);
     const server = createClient(c.url, c.admin, { auth });
     const provider = driveConsent(server, c);
     switch (action) {
+      case "browse": {
+        const { state, ...data } = await browse(
+          user.id,
+          w,
+          input,
+          provider.resolve,
+          async () => !!(await membership()).data,
+        );
+        return reply(state, 200, data);
+      }
       case "status":
         return reply(
           (await grantStore(server, c.key).resolve(user.id, w))
