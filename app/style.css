@@ -1215,3 +1215,32 @@ summary {
   display: block;
   margin-block: 12px;
 }
+.metrics {
+  margin: 18px 0 30px;
+  max-width: 850px;
+}
+.metrics .tools {
+  flex-wrap: wrap;
+}
+.metrics dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 18px;
+}
+.metrics dl div {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.metrics dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+.metrics dd {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0;
+}
+.metrics summary {
+  padding: 10px 0;
+}

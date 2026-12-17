@@ -1330,6 +1330,44 @@ test("workspace productivity", async ({ browser }) => {
     await expect(desk.getByRole("heading", { name: "Retired" })).toBeVisible();
     await mobile.getByText("Refresh handbook").click();
     await expect(mobile.getByText("No documents to show.")).toBeVisible();
+    const activity = async (days: number) =>
+      owner.rpc("workspace_activity", { w, days });
+    expect(
+      (await guest.rpc("workspace_activity", { w, days: 7 })).error,
+    ).toBeTruthy();
+    expect((await activity(1)).error).toBeTruthy();
+    const publicCount = (
+      await owner
+        .from("messages")
+        .select("id")
+        .eq("conversation_id", room)
+        .eq("removed", false)
+    ).data!.length;
+    for (const days of [7, 30, 90]) {
+      const result = await activity(days);
+      expect(result.error).toBeNull();
+      expect(result.data).toMatchObject({
+        members: 3,
+        channels: 1,
+        messages: publicCount,
+        days,
+        events: 1,
+      });
+    }
+    await desk
+      .locator("nav")
+      .getByText("Administration", { exact: true })
+      .click();
+    await desk.getByLabel("Activity period").selectOption("90");
+    await expect(
+      desk.locator(".metrics").getByText(/last 90 days in channels/),
+    ).toBeVisible();
+    await expect(
+      desk
+        .locator(".metrics dl div")
+        .filter({ hasText: "Messages including replies" })
+        .locator("dd"),
+    ).toHaveText(String(publicCount));
   } finally {
     await context.close();
     await small.close();
