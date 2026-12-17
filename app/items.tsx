@@ -1,3 +1,4 @@
+import { Comments } from "./item-thread";
 import { Attendance } from "./attendance";
 import {
   useState,
@@ -15,6 +16,7 @@ import { driveReference } from "./drive";
 
 type Props = {
   focus?: string;
+  discuss: (channel: string, id: number) => void;
   room?: Room;
   dir: Directory;
   client: Client;
@@ -23,6 +25,7 @@ type Props = {
 type Item = {
   id: string;
   conversation_id: string | null;
+  discussion_id: number | null;
   capacity: number | null;
   event_responses: { person: string; response: string }[];
   title: string;
@@ -37,7 +40,7 @@ type Item = {
 };
 const stages = ["Open", "In progress", "Done"];
 const priorities = ["Low", "Normal", "High", "Urgent"];
-export function Board({ room, dir, client, kind, focus }: Props) {
+export function Board({ room, dir, client, kind, focus, discuss }: Props) {
   const tasks = kind === "Tasks",
     w = dir.space.id,
     me = dir.me.user_id;
@@ -72,7 +75,7 @@ export function Board({ room, dir, client, kind, focus }: Props) {
     let query = client
       .from("channel_items")
       .select(
-        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,capacity,event_responses(person,response)",
+        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,discussion_id,capacity,event_responses(person,response)",
       )
       .eq("workspace_id", w)
       .eq("kind", kind);
@@ -378,6 +381,14 @@ export function Board({ room, dir, client, kind, focus }: Props) {
         )}
         {!tasks && source && (
           <Attendance client={client} dir={dir} room={source} event={item} />
+        )}
+        {source && (
+          <Comments
+            client={client}
+            room={source}
+            item={item}
+            discuss={discuss}
+          />
         )}
         {link && (
           <a href={link.href} target="_blank" rel="noopener noreferrer">

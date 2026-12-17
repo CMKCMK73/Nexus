@@ -924,6 +924,7 @@ function Workspace({
           />
         ) : tab === "Tasks" ? (
           <Board
+            discuss={(channel, root) => go("Messages", { channel, root })}
             key={w + focus}
             client={client}
             dir={dir}
@@ -932,6 +933,7 @@ function Workspace({
           />
         ) : tab === "Calendar" ? (
           <Board
+            discuss={(channel, root) => go("Messages", { channel, root })}
             key={w + "events" + focus}
             client={client}
             dir={dir}

@@ -626,6 +626,82 @@ test("workspace productivity", async ({ browser }) => {
           .eq("title", "Practice series")
       ).data,
     ).toEqual([]);
+    sql(
+      "update conversations set announcements=false where id='" + room + "';",
+    );
+    await desk.locator("nav").getByText("Tasks", { exact: true }).click();
+    const card = desk
+      .locator(".work-item")
+      .filter({ hasText: "Prepare schedule" });
+    await card.getByText("Start discussion").click();
+    await card.getByLabel("First comment").fill("Can we meet on Saturday?");
+    await card.getByText("Post to conversation").click();
+    await expect(
+      desk.locator(".post").getByText(/Can we meet on Saturday/),
+    ).toBeVisible();
+    await desk.locator(".post").getByLabel("Message actions").click();
+    const dialog = desk.getByRole("dialog", { name: "Share message" });
+    await dialog.getByText("Create task or event").click();
+    await dialog.getByLabel("Linked item title").fill("Reserve the room");
+    await dialog.getByText("Create linked item").click();
+    await expect(dialog.getByText(/Added to Tasks/)).toBeVisible();
+    await dialog.getByText("Close", { exact: true }).click();
+    await mobile.locator("nav").getByText("Tasks", { exact: true }).click();
+    await mobile
+      .locator(".work-item")
+      .filter({ hasText: "Reserve the room" })
+      .getByText("View discussion")
+      .click();
+    await expect(
+      mobile.locator(".post").getByText(/Can we meet on Saturday/),
+    ).toBeVisible();
+    const linked = (
+      await guest
+        .from("channel_items")
+        .select("id,discussion_id")
+        .eq("workspace_id", w)
+        .eq("title", "Reserve the room")
+        .single()
+    ).data!;
+    expect(
+      (
+        await owner
+          .from("channel_items")
+          .insert({
+            workspace_id: w,
+            author: a.id,
+            conversation_id: hidden,
+            title: "Cross channel",
+            kind: "Tasks",
+            discussion_id: linked.discussion_id,
+          })
+      ).error,
+    ).toBeTruthy();
+    expect(
+      (
+        await guest.rpc("start_item_discussion", {
+          item_id: linked.id,
+          initial_comment: "Duplicate",
+        })
+      ).error,
+    ).toBeTruthy();
+    const privateId = (
+      await owner
+        .from("channel_items")
+        .select("id")
+        .eq("workspace_id", w)
+        .eq("title", "Practice series")
+        .limit(1)
+        .single()
+    ).data!.id;
+    expect(
+      (
+        await owner.rpc("start_item_discussion", {
+          item_id: privateId,
+          initial_comment: "Keep private",
+        })
+      ).error,
+    ).toBeTruthy();
   } finally {
     await context.close();
     await small.close();

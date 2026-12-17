@@ -1,3 +1,4 @@
+import { FromPost } from "./item-thread";
 import { Receipt } from "./receipt";
 import { useDraft } from "./draft";
 import { Views } from "./views";
@@ -596,6 +597,7 @@ function Timeline({
       </header>
       {!root && (
         <Views
+          discuss={(_, id) => thread(id)}
           {...{ room, dir, client, category }}
           choose={(next) => {
             if (next !== category) changeView(next, "");
@@ -811,6 +813,16 @@ function Timeline({
                   {!m.removed && (
                     <>
                       <Share
+                        itemAction={
+                          room.writable ? (
+                            <FromPost
+                              client={client}
+                              dir={dir}
+                              room={room}
+                              root={m.parent_id ?? m.id}
+                            />
+                          ) : null
+                        }
                         client={client}
                         id={m.id}
                         w={w}

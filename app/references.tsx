@@ -64,6 +64,7 @@ export function LinkedPost({ client }: { client: Client }) {
   );
 }
 export function Share({
+  itemAction,
   client,
   id,
   w,
@@ -75,6 +76,7 @@ export function Share({
   id: number;
   w: string;
   c: string;
+  itemAction: React.ReactNode;
   quote: () => void;
   writable: boolean;
 }) {
@@ -122,6 +124,7 @@ export function Share({
         <a href={"#message-" + id} onClick={() => ref.current?.close()}>
           Open message link
         </a>
+        {itemAction}
         {writable && (
           <button
             className="quiet"

@@ -9,7 +9,12 @@ export function Views({
   client,
   category,
   choose,
-}: Props & { category: string; choose: (next: string) => void }) {
+  discuss,
+}: Props & {
+  discuss: (channel: string, id: number) => void;
+  category: string;
+  choose: (next: string) => void;
+}) {
   const key = "tabs:" + dir.me.user_id + ":" + room.id;
   const [hidden, hide] = useState<string[]>(() =>
     JSON.parse(localStorage.getItem(key) || "[]"),
@@ -97,7 +102,12 @@ export function Views({
         </section>
       )}
       {["Tasks", "Events"].includes(category) && (
-        <Board key={category} {...{ room, dir, client }} kind={category} />
+        <Board
+          discuss={discuss}
+          key={category}
+          {...{ room, dir, client }}
+          kind={category}
+        />
       )}
     </>
   );
