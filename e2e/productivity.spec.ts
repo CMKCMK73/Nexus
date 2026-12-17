@@ -1167,10 +1167,55 @@ test("workspace productivity", async ({ browser }) => {
     await mobile.getByText("Save private entry").click();
     await expect(mobile.getByText("Please review my delivery.")).toBeVisible();
     await desk.getByText("Refresh portfolio").click();
+    await mobile.getByText("Appointment", { exact: true }).click();
+    await mobile
+      .getByLabel("Appointment time")
+      .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
+    await mobile.getByText("Propose appointment").click();
+    await expect(mobile.getByText("Appointment · Proposed")).toBeVisible();
+    const proposal = (
+      await guest.from("coaching_sessions").select("id,submission").single()
+    ).data!;
+    const confirmArgs = {
+      action: "confirm",
+      entry_id: proposal.submission,
+      session_key: proposal.id,
+      proposed: null,
+      duration: null,
+    };
+    expect(
+      (await guest.rpc("coaching_session", confirmArgs)).error,
+    ).toBeTruthy();
+    expect(
+      (await observer.rpc("coaching_session", confirmArgs)).error,
+    ).toBeTruthy();
+    await desk.getByText("Refresh portfolio").click();
+    await desk.getByText("Appointment · Proposed").click();
+    await desk.getByText("Confirm appointment").click();
+    await expect(desk.getByText("Appointment · Confirmed")).toBeVisible();
+    const personalEvents = async (api: typeof owner) =>
+      api
+        .from("channel_items")
+        .select("author,title")
+        .eq("session_id", proposal.id);
+    expect((await personalEvents(guest)).data).toEqual([
+      { author: b.id, title: "Coaching session · 30 min" },
+    ]);
+    expect((await personalEvents(owner)).data).toHaveLength(1);
+    expect((await personalEvents(observer)).data).toEqual([]);
+    desk.once("dialog", (d) => d.accept());
+    await desk.getByText("Cancel appointment").click();
+    await expect(desk.getByText("Propose appointment")).toBeVisible();
+    expect((await personalEvents(guest)).data).toEqual([]);
+    expect((await personalEvents(owner)).data).toEqual([]);
     await desk.getByText("Give feedback", { exact: true }).click();
     await desk
       .getByLabel("Private feedback")
       .fill("Pause before the central claim.");
+    await desk.getByText("Optional rubric").click();
+    await desk
+      .getByRole("combobox", { name: "Delivery", exact: true })
+      .selectOption("Strong");
     await desk.getByText("Save private entry").click();
     await expect(
       desk.getByText("Pause before the central claim."),
@@ -1179,6 +1224,7 @@ test("workspace productivity", async ({ browser }) => {
     await expect(
       mobile.getByText("Pause before the central claim."),
     ).toBeVisible();
+    await expect(mobile.getByText(/Delivery · Strong/)).toBeVisible();
     await mobile.getByText("Submit revision", { exact: true }).click();
     await mobile
       .getByLabel("Coaching notes")

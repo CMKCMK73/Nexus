@@ -1,3 +1,4 @@
+import { Appointment, Rubric, criteria, type Meeting } from "./appointment";
 import {
   useState,
   useEffect,
@@ -10,6 +11,7 @@ import type { Room } from "./rooms";
 import { driveReference } from "./drive";
 
 type Entry = {
+  coaching_sessions: Meeting[];
   id: string;
   subject: string;
   kind: string;
@@ -52,7 +54,7 @@ export function Coaching({
     const n = ++ticket.current;
     let q = client
       .from("coaching_entries")
-      .select("*")
+      .select("*,coaching_sessions(id,starts_at,minutes,status,proposed_by)")
       .eq("conversation_id", c)
       .order("created_at", { ascending: false })
       .limit(limit + 1);
@@ -93,6 +95,14 @@ export function Coaching({
       report("Add notes before submitting.");
       return;
     }
+    const ratings = feedback
+      ? criteria.filter((k) => data.get(k)).map((k) => k + " · " + data.get(k))
+      : [];
+    const notes = [body, ...ratings].join("\n");
+    if (notes.length > 4000) {
+      report("Shorten the feedback to fit the rubric.");
+      return;
+    }
     wait(true);
     report("");
     const result = await client.rpc("add_coaching", {
@@ -100,7 +110,7 @@ export function Coaching({
       mentor: prior?.coach ?? data.get("mentor"),
       category: feedback ? "Feedback" : prior ? "Submission" : data.get("kind"),
       title: prior?.subject ?? data.get("title"),
-      body,
+      body: notes,
       drive: drive?.href ?? null,
       prior: prior?.id ?? null,
     });
@@ -182,6 +192,7 @@ export function Coaching({
                   Drive reference (optional)
                   <input name="link" type="url" maxLength={2048} />
                 </label>
+                {feedback && <Rubric />}
                 <button disabled={busy}>Save private entry</button>
               </>
             )}
@@ -247,6 +258,16 @@ export function Coaching({
                 {rows.find((v) => v.id === r.previous)?.subject ??
                   "an earlier submission"}
               </small>
+            )}
+            {r.kind === "Submission" && (
+              <Appointment
+                entry={r.id}
+                client={client}
+                meetings={r.coaching_sessions}
+                me={me}
+                writable={room.writable}
+                load={load}
+              />
             )}
             {r.kind === "Submission" && room.writable && (
               <button
