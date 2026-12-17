@@ -1,3 +1,4 @@
+import { Season } from "./season";
 import { useState } from "react";
 import type { Client, Directory } from "./api";
 import type { Room } from "./rooms";
@@ -10,7 +11,9 @@ export function Views({
   category,
   choose,
   discuss,
+  sync,
 }: Props & {
+  sync: () => Promise<void>;
   discuss: (channel: string, id: number) => void;
   category: string;
   choose: (next: string) => void;
@@ -24,7 +27,10 @@ export function Views({
     ["resources", "Resources"],
     ["Tasks", "Tasks"],
     ...(room.private && room.category === "Teams"
-      ? [["Research", "Research"]]
+      ? [
+          ["Research", "Research"],
+          ["Season", "Season"],
+        ]
       : []),
     ["Events", "Events"],
     ["pin", "Pins"],
@@ -67,6 +73,7 @@ export function Views({
           •••
         </button>
       </div>
+      {category === "Season" && <Season {...{ room, dir, client, sync }} />}
       {category === "Customize" && (
         <section className="channelBoard">
           <h2>Visible tabs</h2>

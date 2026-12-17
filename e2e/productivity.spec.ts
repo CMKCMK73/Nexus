@@ -965,6 +965,70 @@ test("workspace productivity", async ({ browser }) => {
       .eq("title", "Verify evidence dates")
       .single();
     expect(request.data).toEqual({ labels: ["Research"], assignees: [b.id] });
+    const seasonArgs = {
+      c: team.id,
+      label: "Winter",
+      closing: true,
+      next_title: null,
+      people: [],
+    };
+    expect((await guest.rpc("team_season", seasonArgs)).error).toBeTruthy();
+    expect(
+      (
+        await owner.rpc("team_season", {
+          ...seasonArgs,
+          next_title: "planning",
+          people: [b.id],
+        })
+      ).error,
+    ).toBeTruthy();
+    await desk
+      .getByRole("group", { name: "Channel tabs" })
+      .getByRole("button", { name: "Season", exact: true })
+      .click();
+    await desk.getByLabel("Season name").fill("Winter");
+    await desk.getByLabel("Start a new private team").check();
+    await desk.getByLabel("New team name").fill("Spring evidence");
+    await desk.getByLabel("Jamie North", { exact: true }).check();
+    desk.once("dialog", (d) => d.accept());
+    await desk.getByText("Archive and start new team").click();
+    await expect(desk.getByText("Restore team", { exact: true })).toBeVisible();
+    expect(
+      (
+        await guest.rpc("post_message", {
+          w,
+          c: team.id,
+          content: "Closed",
+          token: randomUUID(),
+        })
+      ).error,
+    ).toBeTruthy();
+    const successor = (
+      await guest
+        .from("conversations")
+        .select("id,private")
+        .eq("workspace_id", w)
+        .eq("name", "Spring evidence")
+        .single()
+    ).data!;
+    expect(successor.private).toBe(true);
+    expect(
+      (
+        await guest
+          .from("messages")
+          .select("id")
+          .eq("conversation_id", successor.id)
+      ).data,
+    ).toEqual([]);
+    expect(
+      (await guest.from("messages").select("id").eq("conversation_id", team.id))
+        .data,
+    ).toHaveLength(1);
+    desk.once("dialog", (d) => d.accept());
+    await desk.getByText("Restore team", { exact: true }).click();
+    await expect(
+      desk.getByText("Archive season", { exact: true }),
+    ).toBeVisible();
     sql(
       "delete from participants where conversation_id='" +
         team.id +

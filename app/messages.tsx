@@ -390,6 +390,7 @@ function Timeline({
     "Events",
     "Members",
     "Research",
+    "Season",
   ].includes(category);
   const filtered = !!term || category !== "all";
   const [more, setMore] = useState(false);
@@ -608,7 +609,7 @@ function Timeline({
       {!root && (
         <Views
           discuss={(_, id) => thread(id)}
-          {...{ room, dir, client, category }}
+          {...{ room, dir, client, category, sync }}
           choose={(next) => {
             if (next !== category) changeView(next, "");
           }}
