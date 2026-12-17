@@ -928,6 +928,27 @@ test("workspace productivity", async ({ browser }) => {
     await expect(
       desk.getByText("Define the research question", { exact: true }),
     ).toBeVisible();
+    await desk.getByText("Team caselists", { exact: true }).click();
+    await desk.getByLabel("Caselist title").fill("Season entries");
+    await desk
+      .getByLabel("Google Sheets link")
+      .fill("https://example.test/not-a-sheet");
+    await desk.getByText("Post caselist to team").click();
+    await expect(desk.getByText(/valid Google Sheets link/)).toBeVisible();
+    await desk
+      .getByLabel("Google Sheets link")
+      .fill(
+        "https://docs.google.com/spreadsheets/d/example_test_sheet/edit#gid=17",
+      );
+    await desk.getByText("Post caselist to team").click();
+    await expect(
+      desk.getByRole("link", { name: "Season entries" }),
+    ).toHaveAttribute("href", /example_test_sheet.*gid=17/);
+    expect(
+      (await guest.from("messages").select("id").eq("conversation_id", team.id))
+        .data,
+    ).toHaveLength(1);
+    await desk.getByText("Team caselists", { exact: true }).click();
     await desk
       .getByLabel("Research request title")
       .fill("Verify evidence dates");
@@ -961,6 +982,10 @@ test("workspace productivity", async ({ browser }) => {
     ).toEqual([]);
     expect(
       (await guest.from("conversations").select("id").eq("id", team.id)).data,
+    ).toEqual([]);
+    expect(
+      (await guest.from("messages").select("id").eq("conversation_id", team.id))
+        .data,
     ).toEqual([]);
     const chatPoll = (
       await owner.rpc("make_poll", {

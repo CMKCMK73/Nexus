@@ -1,3 +1,4 @@
+import { Caselists } from "./caselists";
 import { CalendarLinks } from "./calendar-links";
 import { Dependencies } from "./dependencies";
 import { Steps, StepFields, taskDetails } from "./steps";
@@ -484,6 +485,9 @@ export function Board({
           the Research label appear here. Removing that label keeps the task in
           Tasks.
         </p>
+      )}
+      {research && room && (
+        <Caselists client={client} room={room} dir={dir} discuss={discuss} />
       )}
       {targetId && (
         <button className="outline" onClick={() => pick("")}>
