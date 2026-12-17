@@ -1165,3 +1165,36 @@ summary {
 .inbox .check {
   min-height: 40px;
 }
+.chat-picker {
+  padding: 4px 5%;
+  max-height: 38vh;
+  overflow: auto;
+  flex: none;
+}
+.chat-picker summary,
+.chat-card summary {
+  padding: 8px 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.chat-picker select {
+  width: 100%;
+  min-width: 0;
+}
+.chat-card {
+  margin: 10px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  max-width: 460px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.chat-card small {
+  display: block;
+  margin: 6px 0;
+}
+.chat-card select {
+  max-width: 100%;
+}

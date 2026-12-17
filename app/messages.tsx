@@ -1,3 +1,4 @@
+import { ChatCard, PostCard, type Cards } from "./chat-cards";
 import { TeamTemplate } from "./team-template";
 import { FromPost } from "./item-thread";
 import { Receipt } from "./receipt";
@@ -29,7 +30,7 @@ import {
 import type { Client, Directory } from "./api";
 import { allowed } from "./model";
 import { SettingsPanel, type Room } from "./rooms";
-type Message = {
+type Message = Cards & {
   version: number;
   edited_at: string | null;
   removed: boolean;
@@ -450,7 +451,7 @@ function Timeline({
       const result: Message[] = [];
       let full = false;
       do {
-        const page = await client.rpc("feed", {
+        const page = await client.rpc("feed_with_cards", {
           root,
           c,
           term,
@@ -783,6 +784,14 @@ function Timeline({
                     ) : (
                       <Body text={formatTags(m.body, labels)} />
                     )}
+                    {(m.poll || m.event) && (
+                      <ChatCard
+                        client={client}
+                        dir={dir}
+                        poll={m.poll}
+                        event={m.event}
+                      />
+                    )}
                     {room.announcements && !m.parent_id && (
                       <Receipt
                         key={m.version}
@@ -933,6 +942,18 @@ function Timeline({
             <div ref={end} style={{ height: 1 }} />
           </div>
           {error && <button onClick={() => reload()}>{error} Retry</button>}
+          {!root && !filtered && room.writable && (
+            <PostCard
+              key={c}
+              client={client}
+              dir={dir}
+              c={c}
+              sent={() => {
+                following.current = true;
+                void reload();
+              }}
+            />
+          )}
           {!room.writable && <p className="readonly">Read-only conversation</p>}
           {busy && (
             <div role="status" className="pending-send">

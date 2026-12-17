@@ -962,6 +962,76 @@ test("workspace productivity", async ({ browser }) => {
     expect(
       (await guest.from("conversations").select("id").eq("id", team.id)).data,
     ).toEqual([]);
+    const chatPoll = (
+      await owner.rpc("make_poll", {
+        ...sample,
+        c: room,
+        subject: "Chat practice day?",
+        hidden: true,
+      })
+    ).data;
+    const postArgs = {
+      w,
+      c: room,
+      token: randomUUID(),
+      kind: "poll",
+      target: secret.data,
+    };
+    expect((await owner.rpc("post_card", postArgs)).error).toBeTruthy();
+    expect(
+      (
+        await owner.rpc("post_card", {
+          ...postArgs,
+          kind: "event",
+          target: privateId,
+        })
+      ).error,
+    ).toBeTruthy();
+    await desk.getByText("planning", { exact: false }).first().click();
+    await expect(
+      desk
+        .locator(".timeline header")
+        .getByRole("button", { name: "planning" }),
+    ).toBeVisible();
+    for (const id of [chatPoll, event_id]) {
+      await desk.getByText("Share a poll or event").click();
+      await desk.getByLabel("Poll or event", { exact: true }).selectOption(id);
+      await desk.getByText("Post in chat", { exact: true }).click();
+      await expect(
+        desk.getByText(
+          id === chatPoll ? "Vote or see results" : "Respond to event",
+        ),
+      ).toBeVisible();
+    }
+    await mobile.locator("nav").getByText("Home", { exact: true }).click();
+    await mobile.locator("nav").getByText("Messages", { exact: true }).click();
+    await mobile.getByText("planning", { exact: false }).first().click();
+    await mobile.getByText("Vote or see results").click();
+    await mobile.getByLabel("Monday").check();
+    await mobile.getByText("Submit vote").click();
+    await expect(mobile.getByText("Vote recorded.")).toBeVisible();
+    expect(
+      (await guest.rpc("poll_status", { pid: chatPoll })).data,
+    ).toMatchObject({ voted: true, totals: null });
+    await mobile.getByText("Vote or see results").click();
+    await mobile.getByText("Respond to event").click();
+    await mobile.locator(".chat-card select").selectOption("Declined");
+    await expect(mobile.locator(".chat-card select")).toHaveValue("Declined");
+    expect(
+      (
+        await owner
+          .from("event_responses")
+          .select("response")
+          .eq("event_id", event_id)
+          .eq("person", b.id)
+          .single()
+      ).data?.response,
+    ).toBe("Declined");
+    await mobile.screenshot({ path: "test-results/chat-cards.png" });
+    await mobile.reload();
+    await mobile.locator("nav").getByText("Messages", { exact: true }).click();
+    await mobile.getByText("planning", { exact: false }).first().click();
+    await expect(mobile.locator(".chat-card")).toHaveCount(2);
   } finally {
     await context.close();
     await small.close();

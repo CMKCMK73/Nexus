@@ -10,7 +10,7 @@ import type { Room } from "./rooms";
 import { localInstant } from "./dates";
 import { power } from "./model";
 
-type Poll = {
+export type Poll = {
   id: string;
   author: string;
   conversation_id: string;
@@ -27,7 +27,7 @@ type Status = {
   named: { person: string; answers: number[] }[] | null;
 };
 type Props = { client: Client; dir: Directory };
-function Ballot({ client, dir, poll }: { poll: Poll } & Props) {
+export function Ballot({ client, dir, poll }: { poll: Poll } & Props) {
   const [state, set] = useState<Status | null>(null),
     [error, report] = useState(""),
     [busy, wait] = useState(false);
