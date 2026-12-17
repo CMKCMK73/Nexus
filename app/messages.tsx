@@ -1,3 +1,4 @@
+import { Report } from "./moderation";
 import { ChatCard, PostCard, type Cards } from "./chat-cards";
 import { TeamTemplate } from "./team-template";
 import { FromPost } from "./item-thread";
@@ -835,14 +836,24 @@ function Timeline({
                     <>
                       <Share
                         itemAction={
-                          room.writable ? (
-                            <FromPost
-                              client={client}
-                              dir={dir}
-                              room={room}
-                              root={m.parent_id ?? m.id}
-                            />
-                          ) : null
+                          <>
+                            {m.sender !== dir.me.user_id && (
+                              <Report
+                                key={m.version}
+                                client={client}
+                                id={m.id}
+                                version={m.version}
+                              />
+                            )}
+                            {room.writable ? (
+                              <FromPost
+                                client={client}
+                                dir={dir}
+                                room={room}
+                                root={m.parent_id ?? m.id}
+                              />
+                            ) : null}
+                          </>
                         }
                         client={client}
                         id={m.id}

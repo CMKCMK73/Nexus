@@ -1244,3 +1244,11 @@ summary {
 .metrics summary {
   padding: 10px 0;
 }
+.review blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+  padding: 14px;
+  background: var(--panel);
+  border-left: 3px solid var(--accent);
+}

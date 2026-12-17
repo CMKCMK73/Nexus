@@ -1368,6 +1368,107 @@ test("workspace productivity", async ({ browser }) => {
         .filter({ hasText: "Messages including replies" })
         .locator("dd"),
     ).toHaveText(String(publicCount));
+    const restrictedRoom = (
+      await owner.rpc("new_channel", {
+        w,
+        title: "Private review fixture",
+        restricted: true,
+        people: [b.id],
+      })
+    ).data;
+    const mid = (
+      await owner.rpc("post_message", {
+        w,
+        c: restrictedRoom,
+        token: randomUUID(),
+        content: "Version for review",
+      })
+    ).data;
+    await owner
+      .rpc("post_message", {
+        w,
+        c: restrictedRoom,
+        token: randomUUID(),
+        content: "Other private context",
+      })
+      .throwOnError();
+    await mobile.locator("nav").getByText("Messages", { exact: true }).click();
+    await mobile
+      .getByText("Private review fixture", { exact: false })
+      .first()
+      .click();
+    await mobile
+      .locator(".post")
+      .filter({ hasText: "Version for review" })
+      .getByLabel("Message actions")
+      .click();
+    await mobile
+      .getByRole("dialog")
+      .getByText("Report message", { exact: true })
+      .click();
+    await mobile
+      .getByRole("dialog")
+      .getByLabel("Reason for reporting")
+      .fill("Please check the original wording.");
+    await mobile.getByRole("dialog").getByText("Submit report").click();
+    await expect(
+      mobile.getByText("This version has been reported."),
+    ).toBeVisible();
+    expect((await guest.rpc("report_queue", { w })).error).toBeTruthy();
+    expect((await owner.rpc("report_queue", { w })).data).toEqual([]);
+    const reports = (await observer.rpc("report_queue", { w })).data;
+    expect(reports).toHaveLength(1);
+    const case_id = reports[0].case_id;
+    expect(
+      (await observer.rpc("review_report", { case_id, decision: "Dismissed" }))
+        .error,
+    ).toBeTruthy();
+    expect(
+      (await owner.rpc("review_report", { case_id, decision: null })).error,
+    ).toBeTruthy();
+    await owner
+      .rpc("revise", { mid, expected: 1, replacement: "Changed after report" })
+      .throwOnError();
+    expect(
+      (
+        await observer
+          .from("messages")
+          .select("id")
+          .eq("conversation_id", restrictedRoom)
+      ).data,
+    ).toEqual([]);
+    const reviewer = await browser.newPage();
+    try {
+      await reviewer.goto("http://127.0.0.1:3000");
+      await reviewer.getByLabel("Email address").fill(outsider.email);
+      await reviewer.getByLabel("Password", { exact: true }).fill(password);
+      await reviewer
+        .getByRole("button", { name: "Sign in", exact: true })
+        .click();
+      await reviewer
+        .locator("nav")
+        .getByText("Administration", { exact: true })
+        .click();
+      await reviewer.getByText(/Review report ·/).click();
+      await expect(reviewer.getByText("Version for review")).toBeVisible();
+      await expect(reviewer.getByText("Other private context")).toHaveCount(0);
+      await expect(reviewer.getByText("Changed after report")).toHaveCount(0);
+      reviewer.once("dialog", (d) => d.accept());
+      await reviewer.getByText("Mark reviewed").click();
+      await expect(
+        reviewer.getByText("No open reports for you."),
+      ).toBeVisible();
+    } finally {
+      await reviewer.close();
+    }
+    expect(
+      (await observer.rpc("review_report", { case_id, decision: null })).error,
+    ).toBeTruthy();
+    sql(
+      "do $$ begin if (select count(*) from nexus_private.report_audit where workspace_id='" +
+        w +
+        "')<>3 then raise exception 'Incorrect audit';end if;end $$;",
+    );
   } finally {
     await context.close();
     await small.close();

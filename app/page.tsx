@@ -27,6 +27,7 @@ import {
 import { Home, SearchView } from "./overview";
 import { Notifications, useInbox } from "./inbox";
 import { Bell } from "lucide-react";
+import { Review } from "./moderation";
 import { Metrics } from "./metrics";
 import { Handbook } from "./handbook";
 import { BookOpen } from "lucide-react";
@@ -1118,6 +1119,7 @@ function Workspace({
             <article>
               <h1>Administration</h1>
               <Metrics client={client} w={w} />
+              <Review client={client} dir={dir} />
               <Applications client={client} w={w} />
               <form
                 onSubmit={(e) => {
