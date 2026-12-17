@@ -1121,6 +1121,100 @@ test("workspace productivity", async ({ browser }) => {
     await mobile.locator("nav").getByText("Messages", { exact: true }).click();
     await mobile.getByText("planning", { exact: false }).first().click();
     await expect(mobile.locator(".chat-card")).toHaveCount(2);
+    const outsider = await user();
+    sql(
+      "begin;insert into memberships(workspace_id,user_id,display_name,status,adult_verified_at) values('" +
+        w +
+        "','" +
+        outsider.id +
+        "','Morgan Blake','active',now());insert into assignments select workspace_id,'" +
+        outsider.id +
+        "',id from roles where workspace_id='" +
+        w +
+        "' and kind='admin';insert into assignments select workspace_id,'" +
+        a.id +
+        "',id from roles where workspace_id='" +
+        w +
+        "' and kind='coach';insert into participants values('" +
+        w +
+        "','" +
+        successor.id +
+        "','" +
+        outsider.id +
+        "');commit;",
+    );
+    const observer = await actorClient(outsider.email);
+    for (const page of [mobile, desk]) {
+      await page.reload();
+      await page.locator("nav").getByText("Messages", { exact: true }).click();
+      await page.getByText("Spring evidence", { exact: false }).first().click();
+      if (page === mobile)
+        await page.getByLabel("Channel view").selectOption("Coaching");
+      else
+        await page
+          .getByRole("group", { name: "Channel tabs" })
+          .getByRole("button", { name: "Coaching", exact: true })
+          .click();
+    }
+    await mobile.getByText("New coaching entry").click();
+    await mobile
+      .getByRole("combobox", { name: "Coach", exact: true })
+      .selectOption(a.id);
+    await mobile.getByLabel("Entry title").fill("Opening statement");
+    await mobile
+      .getByLabel("Coaching notes")
+      .fill("Please review my delivery.");
+    await mobile.getByText("Save private entry").click();
+    await expect(mobile.getByText("Please review my delivery.")).toBeVisible();
+    await desk.getByText("Refresh portfolio").click();
+    await desk.getByText("Give feedback", { exact: true }).click();
+    await desk
+      .getByLabel("Private feedback")
+      .fill("Pause before the central claim.");
+    await desk.getByText("Save private entry").click();
+    await expect(
+      desk.getByText("Pause before the central claim."),
+    ).toBeVisible();
+    await mobile.getByText("Refresh portfolio").click();
+    await expect(
+      mobile.getByText("Pause before the central claim."),
+    ).toBeVisible();
+    await mobile.getByText("Submit revision", { exact: true }).click();
+    await mobile
+      .getByLabel("Coaching notes")
+      .fill("New delivery with a pause.");
+    await mobile.getByText("Save private entry").click();
+    await expect(mobile.getByText("New delivery with a pause.")).toBeVisible();
+    const portfolio = async (api: typeof owner) =>
+      api
+        .from("coaching_entries")
+        .select("id,kind")
+        .eq("conversation_id", successor.id);
+    const submissions = (await portfolio(owner)).data!;
+    expect(submissions).toHaveLength(3);
+    expect((await portfolio(observer)).data).toEqual([]);
+    expect(
+      (
+        await observer.rpc("add_coaching", {
+          c: successor.id,
+          category: "Feedback",
+          mentor: a.id,
+          title: "No",
+          body: "Unauthorized",
+          drive: null,
+          prior: submissions.find((x) => x.kind === "Submission")!.id,
+        })
+      ).error,
+    ).toBeTruthy();
+    sql(
+      "delete from participants where conversation_id='" +
+        successor.id +
+        "' and user_id='" +
+        a.id +
+        "';",
+    );
+    expect((await portfolio(owner)).data).toEqual([]);
+    expect((await portfolio(guest)).data).toHaveLength(3);
   } finally {
     await context.close();
     await small.close();
