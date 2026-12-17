@@ -1,3 +1,4 @@
+import { dailyDigest, retryRead } from "./digest";
 import {
   useState,
   useEffect,
@@ -44,16 +45,19 @@ export function useInbox(client: Client, w: string, visible: boolean) {
   const ticket = useRef(0);
   const load = useCallback(async () => {
     const n = ++ticket.current;
-    const result = await client.rpc("notification_feed", { w });
+    const feed = await retryRead<Data>(
+      () => client.rpc("notification_feed", { w }),
+      () => ticket.current === n,
+    );
     if (ticket.current !== n) return;
-    if (result.error || !result.data) {
+    if (!feed) {
       set(null);
       report("Notifications unavailable.");
       return;
     }
     report("");
-    set(result.data);
-    pause(quiet(result.data.settings, new Date()));
+    set(feed);
+    pause(quiet(feed.settings, new Date()));
   }, [client, w]);
   useEffect(() => {
     const sync = () => void load();
@@ -95,6 +99,7 @@ export function Notifications({
   thread: (channel: string, root: number) => void;
 }) {
   const { data, error, paused, load } = inbox;
+  const [digest, group] = useState(false);
   const [message, report] = useState(""),
     [busy, wait] = useState(false);
   const p = data?.settings;
@@ -133,6 +138,19 @@ export function Notifications({
       quiet_end,
     });
   }
+  const notice = (i: Data["items"][number]) => (
+    <div className="item" key={i.category + i.source}>
+      <button
+        className="quiet"
+        onClick={() =>
+          i.thread ? thread(i.target, i.thread) : visit(i.destination, i.target)
+        }
+      >
+        {i.fresh ? "New · " : ""}
+        {i.category} · {new Date(i.happened).toLocaleString()}
+      </button>
+    </div>
+  );
   const snoozing =
     !!p?.snooze_until && Date.parse(p.snooze_until) > Date.parse(data!.as_of);
   return (
@@ -223,21 +241,32 @@ export function Notifications({
             Mark all seen
           </button>
           {!data.items.length && <p>No recent notifications.</p>}
-          {data.items.map((i) => (
-            <div className="item" key={i.category + i.source}>
-              <button
-                className="quiet"
-                onClick={() =>
-                  i.thread
-                    ? thread(i.target, i.thread)
-                    : visit(i.destination, i.target)
-                }
-              >
-                {i.fresh ? "New · " : ""}
-                {i.category} · {new Date(i.happened).toLocaleString()}
-              </button>
-            </div>
-          ))}
+          {!!data.items.length && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={digest}
+                onChange={(e) => group(e.target.checked)}
+              />
+              Daily digest
+            </label>
+          )}
+          {digest
+            ? dailyDigest(data.items).map((day) => (
+                <details className="item" key={day.label}>
+                  <summary>
+                    {day.label} · {day.entries.length} updates · {day.fresh} new
+                  </summary>
+                  <p>
+                    {Array.from(
+                      day.totals,
+                      ([category, count]) => category + " (" + count + ")",
+                    ).join(" · ")}
+                  </p>
+                  {day.entries.map(notice)}
+                </details>
+              ))
+            : data.items.map(notice)}
         </>
       )}
     </article>

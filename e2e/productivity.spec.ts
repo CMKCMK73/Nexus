@@ -579,6 +579,14 @@ test("workspace productivity", async ({ browser }) => {
       .getByRole("button", { name: "Notifications", exact: true })
       .click();
     await expect(mobile.getByText(/New · Announcement/)).toBeVisible();
+    await mobile.getByLabel("Daily digest").check();
+    await mobile
+      .locator(".inbox summary")
+      .filter({ hasText: /updates/ })
+      .first()
+      .click();
+    await expect(mobile.getByText(/Announcement \(1\)/)).toBeVisible();
+    await mobile.getByLabel("Daily digest").uncheck();
     await mobile.getByText("Mark all seen").click();
     await expect(mobile.getByText("Mark all seen")).toBeDisabled();
     await mobile.getByText("Snooze for an hour").click();
