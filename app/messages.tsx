@@ -392,6 +392,7 @@ function Timeline({
     "Research",
     "Season",
     "Coaching",
+    "Tournament",
   ].includes(category);
   const filtered = !!term || category !== "all";
   const [more, setMore] = useState(false);

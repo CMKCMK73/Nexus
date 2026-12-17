@@ -1198,3 +1198,20 @@ summary {
 .chat-card select {
   max-width: 100%;
 }
+.tournament p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tournament h3 {
+  margin-top: 1.5rem;
+}
+.tournament .tools {
+  flex-wrap: wrap;
+}
+.tournament .item small {
+  display: block;
+}
+.tournament a {
+  display: block;
+  margin-block: 12px;
+}

@@ -1,3 +1,4 @@
+import { Tournament } from "./tournament";
 import { Coaching } from "./coaching";
 import { Season } from "./season";
 import { useState } from "react";
@@ -32,6 +33,7 @@ export function Views({
           ["Research", "Research"],
           ["Season", "Season"],
           ["Coaching", "Coaching"],
+          ["Tournament", "Tournament"],
         ]
       : []),
     ["Events", "Events"],
@@ -76,6 +78,9 @@ export function Views({
         </button>
       </div>
       {category === "Coaching" && <Coaching {...{ room, dir, client }} />}
+      {category === "Tournament" && (
+        <Tournament {...{ room, client, choose }} />
+      )}
       {category === "Season" && <Season {...{ room, dir, client, sync }} />}
       {category === "Customize" && (
         <section className="channelBoard">

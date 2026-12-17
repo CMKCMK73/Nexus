@@ -965,6 +965,40 @@ test("workspace productivity", async ({ browser }) => {
       .eq("title", "Verify evidence dates")
       .single();
     expect(request.data).toEqual({ labels: ["Research"], assignees: [b.id] });
+    await desk
+      .getByRole("group", { name: "Channel tabs" })
+      .getByRole("button", { name: "Tournament", exact: true })
+      .click();
+    await desk.getByText("Set up tournament").click();
+    await desk.getByLabel("Registration deadline").fill("2027-05-15T11:00");
+    await desk
+      .getByLabel("Registration instructions")
+      .fill("Register with the team captain.");
+    await desk.getByLabel("Venue", { exact: true }).fill("West hall");
+    await desk.getByLabel("Travel coordination").fill("Meet by the entrance");
+    await desk.getByText("Save tournament").click();
+    await expect(desk.getByText("Meet by the entrance")).toBeVisible();
+    const plans = () =>
+      guest
+        .from("tournament_plans")
+        .select("venue")
+        .eq("conversation_id", team.id);
+    expect((await plans()).data).toEqual([{ venue: "West hall" }]);
+    const updatePlan = {
+      c: team.id,
+      instructions: "Change",
+      trip: "",
+      location_name: "",
+      drive: null,
+      cutoff: new Date().toISOString(),
+      expected: 1,
+    };
+    expect((await guest.rpc("save_tournament", updatePlan)).error).toBeTruthy();
+    expect(
+      (await owner.rpc("save_tournament", { ...updatePlan, expected: 0 }))
+        .error,
+    ).toBeTruthy();
+    await desk.screenshot({ path: "test-results/tournament.png" });
     const seasonArgs = {
       c: team.id,
       label: "Winter",
@@ -1051,6 +1085,7 @@ test("workspace productivity", async ({ browser }) => {
       (await guest.from("messages").select("id").eq("conversation_id", team.id))
         .data,
     ).toEqual([]);
+    expect((await plans()).data).toEqual([]);
     const chatPoll = (
       await owner.rpc("make_poll", {
         ...sample,
