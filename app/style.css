@@ -1252,3 +1252,15 @@ summary {
   background: var(--panel);
   border-left: 3px solid var(--accent);
 }
+.install-app {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: 0 2px 18px #0002;
+  white-space: nowrap;
+}

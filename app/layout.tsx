@@ -1,3 +1,4 @@
+import { Install } from "./install";
 import "./style.css";
 import type { ReactNode } from "react";
 export const metadata = {
@@ -7,7 +8,9 @@ export const metadata = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <Install /> {children}
+      </body>
     </html>
   );
 }
