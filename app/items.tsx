@@ -1,3 +1,4 @@
+import { CalendarLinks } from "./calendar-links";
 import { Dependencies } from "./dependencies";
 import { Steps, StepFields, taskDetails } from "./steps";
 import { Comments } from "./item-thread";
@@ -481,6 +482,9 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
             ))}
           </select>
         </div>
+      )}
+      {dated && !tasks && !room && (
+        <CalendarLinks now={now} client={client} w={w} rooms={rooms} />
       )}
       {dated && (
         <CalendarControls

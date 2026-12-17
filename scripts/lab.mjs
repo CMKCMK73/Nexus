@@ -83,6 +83,8 @@ function serve(port) {
     }
     if (req.method !== "GET") return reject();
     if (!role) return path === "/" ? send("text/html", home) : reject();
+    if (path === "/api/calendar")
+      return send("application/json", JSON.stringify({ enabled: false }));
     if (path === "/api/drive")
       return send("application/json", JSON.stringify({ state: "disabled" }));
     if (path === "/enter")

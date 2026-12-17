@@ -1,5 +1,7 @@
+import { calendarResponse } from "../app/server/calendar";
+import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import AxeBuilder from "@axe-core/playwright";
@@ -780,6 +782,104 @@ test("workspace productivity", async ({ browser }) => {
     await expect(
       related.getByLabel("Reserve the room", { exact: true }),
     ).toBeChecked();
+    await desk.locator("nav").getByText("Calendar", { exact: true }).click();
+    await desk.getByText("Calendar export", { exact: true }).click();
+    const fileEvent = desk.waitForEvent("download");
+    await desk.getByText("Download ICS").click();
+    const download = await fileEvent;
+    expect(download.suggestedFilename()).toBe("nexus.ics");
+    const content = await readFile(await download.path(), "utf8");
+    expect(content.match(/SUMMARY:Practice series/g)).toHaveLength(3);
+    expect(content).not.toContain("Shared practice");
+    const fingerprint = () =>
+      createHash("sha256").update(randomUUID()).digest("hex");
+    // Use a rolling window for feed tests independently of the fixed DST fixtures above.
+    sql(
+      "update channel_items set at_time=now()+interval '2 days' where workspace_id='" +
+        w +
+        "' and kind='Events';",
+    );
+    const syntheticToken = fingerprint();
+    const hash_value = createHash("sha256")
+      .update(syntheticToken)
+      .digest("hex");
+    const configure = { w, c: null, operation: "replace", hash_value };
+    expect((await owner.rpc("configure_calendar", configure)).error).toBeNull();
+    expect(
+      (await guest.rpc("read_calendar", { hash_value })).error,
+    ).toBeTruthy();
+    expect(
+      (await admin.rpc("read_calendar", { hash_value })).data.map(
+        (v: { title: string }) => v.title,
+      ),
+    ).toEqual(Array(3).fill("Practice series"));
+    const serve = () =>
+      calendarResponse(
+        syntheticToken,
+        async (hash_value) =>
+          (await admin.rpc("read_calendar", { hash_value })).data,
+      );
+    expect(
+      (await (await serve()).text()).match(/SUMMARY:Practice series/g),
+    ).toHaveLength(3);
+    const nextHash = fingerprint();
+    expect(
+      (
+        await owner.rpc("configure_calendar", {
+          ...configure,
+          c: room,
+          hash_value: nextHash,
+        })
+      ).error,
+    ).toBeNull();
+    expect((await admin.rpc("read_calendar", { hash_value })).data).toBeNull();
+    expect((await serve()).status).toBe(404);
+    expect(
+      (await admin.rpc("read_calendar", { hash_value: nextHash })).data,
+    ).toHaveLength(1);
+    expect(
+      (
+        await guest.rpc("configure_calendar", {
+          ...configure,
+          c: hidden,
+          hash_value: fingerprint(),
+        })
+      ).error,
+    ).toBeTruthy();
+    expect(
+      (
+        await owner.rpc("configure_calendar", {
+          ...configure,
+          operation: "revoke",
+        })
+      ).error,
+    ).toBeNull();
+    expect(
+      (await admin.rpc("read_calendar", { hash_value: nextHash })).data,
+    ).toBeNull();
+    const privateHash = fingerprint();
+    expect(
+      (
+        await owner.rpc("configure_calendar", {
+          ...configure,
+          c: hidden,
+          hash_value: privateHash,
+        })
+      ).error,
+    ).toBeNull();
+    expect(
+      (await admin.rpc("read_calendar", { hash_value: privateHash })).data,
+    ).toEqual([]);
+    sql(
+      "delete from participants where conversation_id='" +
+        hidden +
+        "' and user_id='" +
+        a.id +
+        "';",
+    );
+    expect(
+      (await admin.rpc("read_calendar", { hash_value: privateHash })).data,
+    ).toBeNull();
   } finally {
     await context.close();
     await small.close();

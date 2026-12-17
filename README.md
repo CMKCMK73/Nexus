@@ -23,3 +23,9 @@ This is a local-only test harness. Anyone with access to the computer can sign i
 Disabled by default. The server requires the five NEXUS_DRIVE variables listed in .env.example. Use a dedicated 32-byte base64 encryption key and a server credential for the same database as the app. Keep these values in server-only configuration. Use an approved web OAuth client with the exact origin plus /drive-return registered. The local development origin is http://127.0.0.1:3000. Redact query strings in request logs before using a real OAuth client. The static test club serves links only.
 
 The integration requests https://www.googleapis.com/auth/drive.file for individually authorized files. No central access or sharing changes are enabled. Local tests simulate Google. Live consent and revocation still require verification.
+
+## Calendar export
+
+Calendar export offers a one-time ICS file for personal events or one accessible non-DM channel. It includes event titles and start times, up to 1,000 events. Keep files private.
+
+The subscription adapter is off by default. Keep it off until external calendar sharing is approved and the hosting stack removes query strings from all logs, traces and analytics. Subscription URLs are bearer credentials. Never log or share them. A server with approved access requires a fixed HTTPS NEXUS_CALENDAR_ORIGIN and server-only NEXUS_CALENDAR_DB_KEY for the same Supabase instance. Do not expose that key to client code. Subscriptions cover 30 days back through one year ahead, at most 1,000 events. Each link expires after 90 days. Replacing or revoking a link stops future reads but cannot erase existing copies. The static test club supports downloads only.
