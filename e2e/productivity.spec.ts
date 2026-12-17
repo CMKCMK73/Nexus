@@ -921,6 +921,29 @@ test("workspace productivity", async ({ browser }) => {
       { title: "Define the research question" },
       { title: "Review citations and source quality" },
     ]);
+    await desk
+      .getByRole("group", { name: "Channel tabs" })
+      .getByRole("button", { name: "Research", exact: true })
+      .click();
+    await expect(
+      desk.getByText("Define the research question", { exact: true }),
+    ).toBeVisible();
+    await desk
+      .getByLabel("Research request title")
+      .fill("Verify evidence dates");
+    await desk.getByText("Assign members").click();
+    await desk.getByLabel("Jamie North", { exact: true }).check();
+    await desk.getByText("Assign research", { exact: true }).click();
+    await expect(
+      desk.getByText("Verify evidence dates", { exact: true }),
+    ).toBeVisible();
+    const request = await guest
+      .from("channel_items")
+      .select("labels,assignees")
+      .eq("conversation_id", team.id)
+      .eq("title", "Verify evidence dates")
+      .single();
+    expect(request.data).toEqual({ labels: ["Research"], assignees: [b.id] });
     sql(
       "delete from participants where conversation_id='" +
         team.id +

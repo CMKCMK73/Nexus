@@ -23,6 +23,9 @@ export function Views({
     ["all", "Messages"],
     ["resources", "Resources"],
     ["Tasks", "Tasks"],
+    ...(room.private && room.category === "Teams"
+      ? [["Research", "Research"]]
+      : []),
     ["Events", "Events"],
     ["pin", "Pins"],
     ["Members", "Members"],
@@ -101,12 +104,13 @@ export function Views({
             ))}
         </section>
       )}
-      {["Tasks", "Events"].includes(category) && (
+      {["Tasks", "Events", "Research"].includes(category) && (
         <Board
           discuss={discuss}
           key={category}
           {...{ room, dir, client }}
-          kind={category}
+          research={category === "Research"}
+          kind={category === "Research" ? "Tasks" : category}
         />
       )}
     </>

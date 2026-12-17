@@ -383,7 +383,13 @@ function Timeline({
     [failed, fail] = useState(false);
   const [term, search] = useState("");
   const [category, filter] = useState("all");
-  const board = ["Customize", "Tasks", "Events", "Members"].includes(category);
+  const board = [
+    "Customize",
+    "Tasks",
+    "Events",
+    "Members",
+    "Research",
+  ].includes(category);
   const filtered = !!term || category !== "all";
   const [more, setMore] = useState(false);
   const { draft, change, clear, warning, flush } = useDraft(

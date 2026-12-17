@@ -18,6 +18,7 @@ import { power } from "./model";
 import { driveReference } from "./drive";
 
 type Props = {
+  research?: boolean;
   focus?: string;
   discuss: (channel: string, id: number) => void;
   room?: Room;
@@ -47,7 +48,15 @@ type Item = {
 };
 const stages = ["Open", "In progress", "Done"];
 const priorities = ["Low", "Normal", "High", "Urgent"];
-export function Board({ room, dir, client, kind, focus, discuss }: Props) {
+export function Board({
+  room,
+  dir,
+  client,
+  kind,
+  focus,
+  discuss,
+  research = false,
+}: Props) {
   const tasks = kind === "Tasks",
     w = dir.space.id,
     me = dir.me.user_id;
@@ -86,6 +95,7 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
       )
       .eq("workspace_id", w)
       .eq("kind", kind);
+    if (research) query = query.contains("labels", ["Research"]);
     if (targetId) query = query.eq("id", targetId);
     if (dated) {
       const { start, end } = period(date, span);
@@ -113,7 +123,20 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
     setRooms(access.data ?? []);
     ready(true);
     if (rows.error || access.error) report("Could not refresh this view.");
-  }, [client, room, w, me, filter, kind, limit, dated, date, span, targetId]);
+  }, [
+    research,
+    client,
+    room,
+    w,
+    me,
+    filter,
+    kind,
+    limit,
+    dated,
+    date,
+    span,
+    targetId,
+  ]);
   useEffect(() => {
     let pending: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
@@ -211,6 +234,12 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
     }
     wait(true);
     report("");
+    const details = taskDetails(data);
+    if (research)
+      details.labels = [
+        "Research",
+        ...details.labels.filter((l) => l.toLowerCase() !== "research"),
+      ];
     const result = await client.from("channel_items").insert(
       dates.map((at_time) => ({
         workspace_id: w,
@@ -219,7 +248,7 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
         kind,
         title,
         at_time,
-        ...taskDetails(data),
+        ...details,
         capacity: data.get("capacity") ? Number(data.get("capacity")) : null,
         drive_url: link?.href ?? null,
         priority: data.get("priority") ?? "Normal",
@@ -444,7 +473,18 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
     }
   return (
     <section className={"channelBoard" + (dated ? " calendar-main" : "")}>
-      {room ? <h2>{kind}</h2> : <h1>{tasks ? kind : "Calendar"}</h1>}
+      {room ? (
+        <h2>{research ? "Research requests" : kind}</h2>
+      ) : (
+        <h1>{tasks ? kind : "Calendar"}</h1>
+      )}
+      {research && (
+        <p>
+          Assign evidence searches, link briefs and track progress. Tasks with
+          the Research label appear here. Removing that label keeps the task in
+          Tasks.
+        </p>
+      )}
       {targetId && (
         <button className="outline" onClick={() => pick("")}>
           Show all {kind.toLowerCase()}
@@ -496,7 +536,13 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
       )}
       {!targetId && (room?.writable || !room) && (
         <details open={!!room} className="new-item">
-          <summary>{tasks ? "New task" : "New event"}</summary>
+          <summary>
+            {research
+              ? "New research request"
+              : tasks
+                ? "New task"
+                : "New event"}
+          </summary>
           <form onSubmit={add}>
             {!room && (
               <label>
@@ -517,7 +563,7 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
               </label>
             )}
             <label>
-              {tasks ? "Task" : "Event"} title
+              {research ? "Research request" : tasks ? "Task" : "Event"} title
               <input name="title" maxLength={140} required />
             </label>
             <label>
@@ -611,7 +657,7 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
               <input type="url" name="drive" maxLength={2048} />
             </label>
             <button disabled={busy || (!selected && !personal)}>
-              {tasks ? "Add task" : "Add event"}
+              {research ? "Assign research" : tasks ? "Add task" : "Add event"}
             </button>
           </form>
         </details>
