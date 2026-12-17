@@ -1,3 +1,4 @@
+import { TeamTemplate } from "./team-template";
 import { FromPost } from "./item-thread";
 import { Receipt } from "./receipt";
 import { useDraft } from "./draft";
@@ -222,13 +223,20 @@ export function Messages({
               e.preventDefault();
               setBusy(true);
               const data = new FormData(e.currentTarget);
+              if (team && !data.has("person")) {
+                report("Choose at least one other team member.");
+                setBusy(false);
+                return;
+              }
               const result = direct
                 ? await client.rpc("direct", {
                     w,
                     people: data.getAll("person"),
                   })
                 : team
-                  ? await client.rpc("team_channel", {
+                  ? await client.rpc("create_team", {
+                      template: data.get("template"),
+                      starters: data.getAll("starter"),
                       w,
                       title: data.get("title"),
                       people: data.getAll("person"),
@@ -279,12 +287,7 @@ export function Messages({
                   />
                   Team channel
                 </label>
-                {team && (
-                  <p>
-                    Select team members explicitly. Only selected people can see
-                    this channel.
-                  </p>
-                )}
+                {team && <TeamTemplate />}
               </>
             ) : (
               <p>

@@ -888,6 +888,57 @@ test("workspace productivity", async ({ browser }) => {
     expect(
       (await admin.rpc("read_calendar", { hash_value: privateHash })).data,
     ).toBeNull();
+    await desk.locator("nav").getByText("Messages", { exact: true }).click();
+    await desk.getByText("New channel", { exact: true }).click();
+    await desk.getByLabel("Channel name").fill("Evidence lab");
+    await desk.getByLabel("Team channel").check();
+    await desk
+      .getByRole("combobox", { name: "Team template" })
+      .selectOption("Research");
+    await desk.getByLabel("Assign evidence searches").uncheck();
+    await desk.getByLabel("Jamie North", { exact: true }).check();
+    await desk.getByText("Create channel", { exact: true }).click();
+    await expect(
+      desk
+        .locator(".timeline header")
+        .getByRole("button", { name: "Evidence lab" }),
+    ).toBeVisible();
+    const team = (
+      await guest
+        .from("conversations")
+        .select("id,private,category")
+        .eq("workspace_id", w)
+        .eq("name", "Evidence lab")
+        .single()
+    ).data!;
+    expect(team).toMatchObject({ private: true, category: "Teams" });
+    const starters = await guest
+      .from("channel_items")
+      .select("title")
+      .eq("conversation_id", team.id)
+      .order("title");
+    expect(starters.data).toEqual([
+      { title: "Define the research question" },
+      { title: "Review citations and source quality" },
+    ]);
+    sql(
+      "delete from participants where conversation_id='" +
+        team.id +
+        "' and user_id='" +
+        b.id +
+        "';",
+    );
+    expect(
+      (
+        await guest
+          .from("channel_items")
+          .select("title")
+          .eq("conversation_id", team.id)
+      ).data,
+    ).toEqual([]);
+    expect(
+      (await guest.from("conversations").select("id").eq("id", team.id)).data,
+    ).toEqual([]);
   } finally {
     await context.close();
     await small.close();
