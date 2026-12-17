@@ -27,6 +27,8 @@ import {
 import { Home, SearchView } from "./overview";
 import { Notifications, useInbox } from "./inbox";
 import { Bell } from "lucide-react";
+import { Handbook } from "./handbook";
+import { BookOpen } from "lucide-react";
 import { Forms } from "./forms";
 import { ClipboardList } from "lucide-react";
 import { Polls } from "./polls";
@@ -574,6 +576,7 @@ function Workspace({
     "Polls",
     "Forms",
     "Notifications",
+    "Handbook",
     "Profile",
     ...(admin ? ["Administration"] : []),
   ];
@@ -588,6 +591,7 @@ function Workspace({
     Vote,
     ClipboardList,
     Bell,
+    BookOpen,
     UserRound,
     Settings2,
   ];
@@ -808,6 +812,8 @@ function Workspace({
         </header>
         {tab === "Home" ? (
           <Home client={client} dir={dir} visit={visit} />
+        ) : tab === "Handbook" ? (
+          <Handbook client={client} dir={dir} />
         ) : tab === "Notifications" ? (
           <Notifications
             client={client}

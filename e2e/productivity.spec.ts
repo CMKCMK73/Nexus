@@ -1296,6 +1296,40 @@ test("workspace productivity", async ({ browser }) => {
     );
     expect((await portfolio(owner)).data).toEqual([]);
     expect((await portfolio(guest)).data).toHaveLength(3);
+    await desk.locator("nav").getByText("Handbook", { exact: true }).click();
+    await desk.getByText("Add handbook link").click();
+    await desk.getByLabel("Handbook title").fill("First meeting guide");
+    const guide = "https://docs.google.com/document/d/example_handbook";
+    await desk.getByLabel("Drive URL").fill(guide);
+    await desk.getByText("Save handbook link").click();
+    await expect(
+      desk.getByRole("link", { name: "First meeting guide" }),
+    ).toBeVisible();
+    await mobile.locator("nav").getByText("More", { exact: true }).click();
+    await mobile.locator("nav").getByText("Handbook", { exact: true }).click();
+    await expect(
+      mobile.getByRole("link", { name: "First meeting guide" }),
+    ).toHaveAttribute("href", guide);
+    expect(
+      (
+        await guest.rpc("publish_reference", {
+          w,
+          entry: null,
+          heading: "Unauthorized",
+          category: "Policies",
+          drive: guide,
+          ordering: 1,
+          hidden: false,
+          expected: 0,
+        })
+      ).error,
+    ).toBeTruthy();
+    await desk.getByLabel("Edit First meeting guide").click();
+    await desk.getByLabel("Retire from handbook").check();
+    await desk.getByText("Save handbook link").click();
+    await expect(desk.getByRole("heading", { name: "Retired" })).toBeVisible();
+    await mobile.getByText("Refresh handbook").click();
+    await expect(mobile.getByText("No documents to show.")).toBeVisible();
   } finally {
     await context.close();
     await small.close();
