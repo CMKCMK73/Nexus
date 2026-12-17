@@ -1,3 +1,4 @@
+import { Steps, StepFields, taskDetails } from "./steps";
 import { Comments } from "./item-thread";
 import { Attendance } from "./attendance";
 import {
@@ -25,6 +26,9 @@ type Props = {
 type Item = {
   id: string;
   conversation_id: string | null;
+  steps: string[];
+  labels: string[];
+  completed_steps: number[];
   discussion_id: number | null;
   capacity: number | null;
   event_responses: { person: string; response: string }[];
@@ -75,7 +79,7 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
     let query = client
       .from("channel_items")
       .select(
-        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,discussion_id,capacity,event_responses(person,response)",
+        "id,conversation_id,title,author,at_time,done,stage,priority,assignees,revision,drive_url,steps,labels,completed_steps,discussion_id,capacity,event_responses(person,response)",
       )
       .eq("workspace_id", w)
       .eq("kind", kind);
@@ -212,6 +216,7 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
         kind,
         title,
         at_time,
+        ...taskDetails(data),
         capacity: data.get("capacity") ? Number(data.get("capacity")) : null,
         drive_url: link?.href ?? null,
         priority: data.get("priority") ?? "Normal",
@@ -219,7 +224,11 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
       })),
     );
     if (result.error)
-      report("Could not save. Check the channel and selected members.");
+      report(
+        result.error.message.includes("Invalid task details")
+          ? "Check the step and label limits. Labels must be unique."
+          : "Could not save. Check the channel and selected members.",
+      );
     else {
       form.reset();
       repeat("Once");
@@ -322,6 +331,9 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
               ? item.assignees.map(name).join(", ")
               : "Unassigned"}
           </small>
+        )}
+        {tasks && (
+          <Steps item={item} client={client} enabled={enabled} load={load} />
         )}
         {item.at_time && (
           <small>
@@ -557,6 +569,10 @@ export function Board({ room, dir, client, kind, focus, discuss }: Props) {
                     ))}
                   </select>
                 </label>
+                <details>
+                  <summary>Add checklist and labels</summary>
+                  <StepFields />
+                </details>
                 {selected && (
                   <details key={selected.id}>
                     <summary>Assign members</summary>

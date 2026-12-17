@@ -113,12 +113,33 @@ test("workspace productivity", async ({ browser }) => {
     await desk.getByText("Assign members").click();
     await desk.getByLabel("Jamie North").check();
     await desk.getByLabel("Due date (optional)").fill("2027-06-15T10:00");
+    await desk.getByText("Add checklist and labels").click();
+    await desk
+      .getByLabel("Checklist, one step per line")
+      .fill("Confirm rooms\nFind volunteers");
+    await desk
+      .getByLabel("Labels, separated by commas")
+      .fill("Logistics, February");
     await desk.getByText("Add task", { exact: true }).click();
     await expect(
       mobile.getByText("Prepare schedule", { exact: true }),
     ).toBeVisible();
     await expect(mobile.getByText("Confidential roster")).toHaveCount(0);
     await expect(mobile.locator(".work-item")).toContainText("9:00");
+    await mobile.getByText("Checklist · 0 of 2").click();
+    await mobile.getByLabel("Confirm rooms").click();
+    await expect(mobile.getByLabel("Confirm rooms")).toBeChecked();
+    await expect(desk.getByText("Checklist · 1 of 2")).toBeVisible();
+    await expect(mobile.getByText("Logistics · February")).toBeVisible();
+    await mobile.getByText("Edit checklist and labels").click();
+    await mobile
+      .locator(".work-item")
+      .getByLabel("Checklist, one step per line")
+      .fill("Find volunteers\nConfirm rooms\nReport count");
+    await mobile.getByText("Save checklist").click();
+    await expect(desk.getByText("Checklist · 1 of 3")).toBeVisible();
+    await expect(mobile.getByLabel("Confirm rooms")).toBeChecked();
+    await mobile.getByText("Checklist · 1 of 3").click();
     await mobile.getByLabel("Task layout").selectOption("Board");
     await mobile
       .getByLabel("Status for Prepare schedule")
@@ -665,16 +686,14 @@ test("workspace productivity", async ({ browser }) => {
     ).data!;
     expect(
       (
-        await owner
-          .from("channel_items")
-          .insert({
-            workspace_id: w,
-            author: a.id,
-            conversation_id: hidden,
-            title: "Cross channel",
-            kind: "Tasks",
-            discussion_id: linked.discussion_id,
-          })
+        await owner.from("channel_items").insert({
+          workspace_id: w,
+          author: a.id,
+          conversation_id: hidden,
+          title: "Cross channel",
+          kind: "Tasks",
+          discussion_id: linked.discussion_id,
+        })
       ).error,
     ).toBeTruthy();
     expect(
