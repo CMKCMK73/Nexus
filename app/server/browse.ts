@@ -42,7 +42,7 @@ export async function browse(
     q: q.join(" and "),
     spaces: "drive",
     fields:
-      "nextPageToken,incompleteSearch,files(id,name,mimeType,capabilities(canRename,canAddChildren))",
+      "nextPageToken,incompleteSearch,files(id,name,mimeType,webContentLink,exportLinks,capabilities(canRename,canAddChildren,canDownload,canMoveItemWithinDrive))",
     orderBy: "folder,name_natural",
     pageSize: "25",
     ...(cursor ? { pageToken: cursor } : {}),
@@ -73,7 +73,29 @@ export async function browse(
       typeof f.mimeType !== "string"
     )
       throw Error("Invalid Drive item");
+    const caps = f.capabilities as
+      { canDownload?: boolean; canMoveItemWithinDrive?: boolean } | undefined;
+    const pdf = (f.exportLinks as Record<string, unknown> | undefined)?.[
+      "application/pdf"
+    ];
+    const link = pdf ?? f.webContentLink;
+    const download =
+      caps?.canDownload === true &&
+      typeof link === "string" &&
+      /^https:\/\/(docs\.google\.com|drive\.google\.com|drive\.usercontent\.google\.com)\//.test(
+        link,
+      )
+        ? { download: link, pdf: !!pdf }
+        : {};
     return {
+      ...download,
+      ...(caps?.canMoveItemWithinDrive === true &&
+      ![
+        "application/vnd.google-apps.folder",
+        "application/vnd.google-apps.shortcut",
+      ].includes(f.mimeType)
+        ? { canMove: true }
+        : {}),
       id: f.id,
       mimeType: f.mimeType,
       canRename:

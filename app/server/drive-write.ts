@@ -10,9 +10,22 @@ export async function writeDrive(
 ) {
   const { action, connection, file, folder = "", kind, name } = input;
   const create = action === "create";
+  const move = action === "move";
+  const source = input.source;
+  if (
+    move &&
+    (typeof folder !== "string" ||
+      typeof source !== "string" ||
+      !/^[-\w]{1,256}$/.test(folder) ||
+      !/^[-\w]{1,256}$/.test(source) ||
+      folder === source ||
+      folder === file ||
+      file === source)
+  )
+    return "invalid";
   const target = create ? folder : file;
   if (
-    (!create && action !== "rename") ||
+    (!create && !move && action !== "rename") ||
     typeof name !== "string" ||
     !name.trim() ||
     name.length > 200 ||
@@ -46,12 +59,33 @@ export async function writeDrive(
     redirect: "error",
     signal: AbortSignal.timeout(11000),
   };
+  let destination = "";
+  if (move) {
+    const check = await request(
+      base +
+        "/" +
+        folder +
+        "?fields=id,name,trashed,mimeType,capabilities(canAddChildren)",
+      options,
+    );
+    if (!check.ok) return check.status === 429 ? "busy" : "denied";
+    const d = await check.json();
+    if (
+      d.id !== folder ||
+      d.name !== input.destinationName ||
+      d.trashed !== false ||
+      d.mimeType !== "application/vnd.google-apps.folder" ||
+      d.capabilities?.canAddChildren !== true
+    )
+      return "denied";
+    destination = "&addParents=" + folder + "&removeParents=" + source;
+  }
   if (target) {
     const check = await request(
       base +
         "/" +
         target +
-        "?fields=id,trashed,mimeType,capabilities(canRename,canAddChildren)",
+        "?fields=id,name,parents,trashed,mimeType,capabilities(canRename,canAddChildren,canMoveItemWithinDrive)",
       options,
     );
     if (!check.ok) return check.status === 429 ? "busy" : "denied";
@@ -62,21 +96,32 @@ export async function writeDrive(
       (create
         ? meta.mimeType !== "application/vnd.google-apps.folder" ||
           meta.capabilities?.canAddChildren !== true
-        : meta.capabilities?.canRename !== true)
+        : move
+          ? meta.name !== name ||
+            meta.parents?.length !== 1 ||
+            meta.parents[0] !== source ||
+            meta.capabilities?.canMoveItemWithinDrive !== true ||
+            [
+              "application/vnd.google-apps.folder",
+              "application/vnd.google-apps.shortcut",
+            ].includes(meta.mimeType)
+          : meta.capabilities?.canRename !== true)
     )
       return "denied";
   }
   if ((await resolve(user, w))?.connection !== connection || !(await active()))
     return "reconnect";
-  const body = create
-    ? {
-        name: name.trim(),
-        mimeType: "application/vnd.google-apps." + kind,
-        ...(target ? { parents: [target] } : {}),
-      }
-    : { name: name.trim() };
+  const body = move
+    ? {}
+    : create
+      ? {
+          name: name.trim(),
+          mimeType: "application/vnd.google-apps." + kind,
+          ...(target ? { parents: [target] } : {}),
+        }
+      : { name: name.trim() };
   const result = await request(
-    base + (create ? "" : "/" + target) + "?fields=id",
+    base + (create ? "" : "/" + target) + "?fields=id" + destination,
     {
       ...options,
       method: create ? "POST" : "PATCH",

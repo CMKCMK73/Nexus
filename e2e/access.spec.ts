@@ -1253,6 +1253,7 @@ test("adult workspace lifecycle", async ({ browser }) => {
           .single()
       ).data?.parent_id,
     ).toBe(source.data);
+    let moved = false;
     let createdName = "";
     await desktop.route("**/api/drive", async (route) => {
       const request = route.request();
@@ -1261,6 +1262,15 @@ test("adult workspace lifecycle", async ({ browser }) => {
       const { action, folder, cursor, term } = request.postDataJSON();
       if (action === "status")
         return route.fulfill({ json: { state: "connected" } });
+      if (action === "move") {
+        const data = request.postDataJSON();
+        moved =
+          data.source === "club" &&
+          data.file === "created" &&
+          folder === "archive" &&
+          data.destinationName === "Archive folder";
+        return route.fulfill({ json: { state: moved ? "saved" : "denied" } });
+      }
       if (action === "create" || action === "rename") {
         const data = request.postDataJSON();
         if (
@@ -1283,13 +1293,16 @@ test("adult workspace lifecycle", async ({ browser }) => {
           cursor: folder && !cursor && !term ? "more" : "",
           files: folder
             ? [
-                ...(createdName && !cursor
+                ...(createdName && !cursor && (folder === "archive") === moved
                   ? [
                       {
                         id: "created",
                         name: createdName,
                         folder: false,
                         canRename: true,
+                        canMove: true,
+                        download: "https://docs.google.com/export",
+                        pdf: true,
                       },
                     ]
                   : []),
@@ -1299,7 +1312,15 @@ test("adult workspace lifecycle", async ({ browser }) => {
                   folder: false,
                 },
               ]
-            : [{ id: "club", name: "Club files", folder: true, canAdd: true }],
+            : [
+                {
+                  id: "archive",
+                  name: "Archive folder",
+                  folder: true,
+                  canAdd: true,
+                },
+                { id: "club", name: "Club files", folder: true, canAdd: true },
+              ],
         },
       });
     });
@@ -1345,6 +1366,20 @@ test("adult workspace lifecycle", async ({ browser }) => {
     await expect(drive.getByText(/Research/)).toBeVisible();
     await drive.getByText("All authorized files").click();
     await expect(drive.getByText(/Research/)).toHaveCount(0);
+    await drive.getByText("Club files").click();
+    await expect(drive.getByText("Download PDF")).toHaveAttribute(
+      "href",
+      "https://docs.google.com/export",
+    );
+    await drive.getByLabel("Move Final roster").click();
+    await drive.getByRole("button", { name: "All authorized files" }).click();
+    await drive
+      .getByRole("button", { name: "Archive folder", exact: true })
+      .click();
+    desktop.once("dialog", (dialog) => dialog.accept());
+    await drive.getByText("Move here").click();
+    await expect(drive.getByLabel("Rename Final roster")).toBeVisible();
+    expect(moved).toBe(true);
     await desktop.unroute("**/api/drive");
     await desktop
       .locator(".library")

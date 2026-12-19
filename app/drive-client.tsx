@@ -182,6 +182,9 @@ type Entry = {
   name: string;
   folder: boolean;
   mimeType?: string;
+  canMove?: boolean;
+  download?: string;
+  pdf?: boolean;
   canRename?: boolean;
   canAdd?: boolean;
 };
@@ -202,6 +205,49 @@ export function DriveBrowser({
   const [busy, wait] = useState(false);
   const [note, report] = useState("");
   const [editing, edit] = useState<Entry | "new" | null>(null);
+  const [moving, move] = useState<{ item: Entry; source: string } | null>(null);
+  const destination = page?.path.at(-1);
+  async function finishMove() {
+    if (!moving || !page?.writable || !destination?.canAdd || busy) return;
+    if (
+      !confirm(
+        "Move “" +
+          moving.item.name +
+          "” to “" +
+          destination.name +
+          "”? People may gain or lose access through folder permissions.",
+      )
+    )
+      return;
+    wait(true);
+    let state = "unknown";
+    try {
+      state = (
+        await driveRequest(client, w, "move", {
+          name: moving.item.name,
+          file: moving.item.id,
+          source: moving.source,
+          connection: page.connection,
+          folder: destination.id,
+          destinationName: destination.name,
+        })
+      ).state;
+    } catch {
+      /* Never repeat a possibly completed move. */
+    }
+    move(null);
+    if (state === "saved") {
+      await load(page.path, "", "", true);
+      return;
+    }
+    wait(false);
+    set(null);
+    report(
+      state === "unknown"
+        ? "Move unconfirmed. Check Drive before retrying."
+        : "Could not move. Reopen Drive and check the folders and permissions.",
+    );
+  }
   async function save(form: HTMLFormElement) {
     if (!editing || !page || busy) return;
     const values = new FormData(form);
@@ -253,8 +299,10 @@ export function DriveBrowser({
       if (
         result.state !== "ready" ||
         !result.files ||
-        ((cursor || path.length) && result.connection !== page?.connection)
+        ((moving || cursor || path.length) &&
+          result.connection !== page?.connection)
       ) {
+        move(null);
         set(null);
         report(
           result.state === "busy"
@@ -265,6 +313,7 @@ export function DriveBrowser({
         );
         return;
       }
+      if (!result.writable) move(null);
       search(query);
       if (saved) report("Saved in Google Drive.");
       set({
@@ -278,6 +327,7 @@ export function DriveBrowser({
           : result.files,
       });
     } catch {
+      move(null);
       set(null);
       report(
         saved
@@ -332,7 +382,24 @@ export function DriveBrowser({
             />
             <button disabled={busy}>Search Drive</button>
           </form>
-          {page.writable &&
+          {moving && (
+            <div className="tools">
+              <p>
+                Choose a destination folder for {moving.item.name}. Use All
+                authorized files to browse other folders.
+              </p>
+              {destination?.canAdd && destination.id !== moving.source && (
+                <button disabled={busy} onClick={finishMove}>
+                  Move here
+                </button>
+              )}
+              <button disabled={busy} onClick={() => move(null)}>
+                Cancel move
+              </button>
+            </div>
+          )}
+          {!moving &&
+            page.writable &&
             (!page.path.length || page.path.at(-1)?.canAdd) &&
             !editing && (
               <button disabled={busy} onClick={() => edit("new")}>
@@ -421,7 +488,29 @@ export function DriveBrowser({
                     label={item.name}
                   />
                 )}
-                {page.writable && item.canRename && !editing && (
+                {!pick && item.download && (
+                  <a
+                    href={item.download}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {item.pdf ? "Download PDF" : "Download"}
+                  </a>
+                )}
+                {!editing &&
+                  !moving &&
+                  page.writable &&
+                  destination &&
+                  item.canMove && (
+                    <button
+                      disabled={busy}
+                      aria-label={"Move " + item.name}
+                      onClick={() => move({ item, source: destination.id })}
+                    >
+                      Move
+                    </button>
+                  )}
+                {!moving && page.writable && item.canRename && !editing && (
                   <button
                     className="outline"
                     disabled={busy}

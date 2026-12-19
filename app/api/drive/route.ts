@@ -99,6 +99,7 @@ export async function POST(req: Request) {
     const writable = process.env.NEXUS_DRIVE_WRITES === "enabled";
     switch (action) {
       case "create":
+      case "move":
       case "rename":
         if (!writable) return reply("disabled", 403);
         return reply(

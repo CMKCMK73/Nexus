@@ -176,3 +176,83 @@ test("Drive refuses invalid destinations, shortcuts, denied edits and revoked me
     assert.equal(writes, 0);
   }
 });
+test("move verifies current parent, both permissions and destination name", async () => {
+  for (const mode of [
+    "ok",
+    "changed",
+    "denied",
+    "shortcut",
+    "renamed",
+    "locked",
+  ]) {
+    let count = 0;
+    const result = await writeDrive(
+      "u",
+      "w",
+      {
+        action: "move",
+        connection: "a",
+        name: "Brief",
+        destinationName: "Club",
+        file: "doc",
+        source: "from",
+        folder: "to",
+      },
+      async () => grant,
+      async () => true,
+      async (url, opts) => {
+        if (opts.method === "PATCH") {
+          count++;
+          assert.equal(new URL(url).searchParams.get("removeParents"), "from");
+          assert.equal(new URL(url).searchParams.get("addParents"), "to");
+          assert.deepEqual(JSON.parse(opts.body), {});
+          return Response.json({});
+        }
+        return Response.json(
+          url.includes("/to?")
+            ? {
+                name: mode === "renamed" ? "New" : "Club",
+                id: "to",
+                trashed: false,
+                mimeType: "application/vnd.google-apps.folder",
+                capabilities: { canAddChildren: mode !== "locked" },
+              }
+            : {
+                id: "doc",
+                name: "Brief",
+                mimeType:
+                  mode === "shortcut"
+                    ? "application/vnd.google-apps.shortcut"
+                    : "text/plain",
+                parents: [mode === "changed" ? "other" : "from"],
+                trashed: false,
+                capabilities: { canMoveItemWithinDrive: mode !== "denied" },
+              },
+        );
+      },
+    );
+    assert.equal(count, mode === "ok" ? 1 : 0);
+    assert.equal(result, mode === "ok" ? "saved" : "denied");
+  }
+});
+test("only Google downloads with explicit capability are returned", async () => {
+  const r = await run({}, undefined, undefined, async () =>
+    Response.json({
+      files: [
+        "https://drive.google.com/file",
+        "https://drive.google.com.fake.test/path",
+        "https://drive.google.com/blocked",
+      ].map((webContentLink, i) => ({
+        id: String(i),
+        mimeType: "text/plain",
+        name: "Document",
+        webContentLink,
+        capabilities: { canDownload: i !== 2 },
+      })),
+    }),
+  );
+  assert.deepEqual(
+    r.files.map((f) => f.download),
+    ["https://drive.google.com/file", undefined, undefined],
+  );
+});
