@@ -1,3 +1,4 @@
+import { writeDrive } from "../../server/drive-write";
 import { browse } from "../../server/browse";
 import { createClient } from "@supabase/supabase-js";
 import { driveConsent } from "../../server/consent";
@@ -95,7 +96,20 @@ export async function POST(req: Request) {
     if (member.error || !member.data) return reply("denied", 403);
     const server = createClient(c.url, c.admin, { auth });
     const provider = driveConsent(server, c);
+    const writable = process.env.NEXUS_DRIVE_WRITES === "enabled";
     switch (action) {
+      case "create":
+      case "rename":
+        if (!writable) return reply("disabled", 403);
+        return reply(
+          await writeDrive(
+            user.id,
+            w,
+            input,
+            provider.resolve,
+            async () => !!(await membership()).data,
+          ),
+        );
       case "browse": {
         const { state, ...data } = await browse(
           user.id,
@@ -104,7 +118,7 @@ export async function POST(req: Request) {
           provider.resolve,
           async () => !!(await membership()).data,
         );
-        return reply(state, 200, data);
+        return reply(state, 200, { ...data, writable });
       }
       case "status":
         return reply(

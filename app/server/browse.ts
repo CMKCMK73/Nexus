@@ -41,7 +41,8 @@ export async function browse(
   url.search = new URLSearchParams({
     q: q.join(" and "),
     spaces: "drive",
-    fields: "nextPageToken,incompleteSearch,files(id,name,mimeType)",
+    fields:
+      "nextPageToken,incompleteSearch,files(id,name,mimeType,capabilities(canRename,canAddChildren))",
     orderBy: "folder,name_natural",
     pageSize: "25",
     ...(cursor ? { pageToken: cursor } : {}),
@@ -74,6 +75,12 @@ export async function browse(
       throw Error("Invalid Drive item");
     return {
       id: f.id,
+      canRename:
+        (f.capabilities as { canRename?: boolean } | undefined)?.canRename ===
+        true,
+      canAdd:
+        (f.capabilities as { canAddChildren?: boolean } | undefined)
+          ?.canAddChildren === true,
       name: f.name,
       folder: f.mimeType === "application/vnd.google-apps.folder",
     };
@@ -87,6 +94,7 @@ export async function browse(
     return { state: "reconnect" };
   return {
     state: "ready",
+    connection: grant.connection,
     files,
     cursor:
       typeof result.nextPageToken === "string" ? result.nextPageToken : "",

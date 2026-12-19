@@ -28,6 +28,8 @@ export async function driveRequest(
     mimeType?: string;
     files?: Entry[];
     cursor?: string;
+    connection?: string;
+    writable?: boolean;
   }>;
 }
 type Props = { client: Client; w: string };
@@ -174,9 +176,17 @@ export function FileDetails({
   );
 }
 
-type Entry = { id: string; name: string; folder: boolean };
+type Entry = {
+  id: string;
+  name: string;
+  folder: boolean;
+  canRename?: boolean;
+  canAdd?: boolean;
+};
 export function DriveBrowser({ client, w }: Props) {
   const [page, set] = useState<{
+    connection?: string;
+    writable: boolean;
     path: Entry[];
     files: Entry[];
     term: string;
@@ -185,7 +195,47 @@ export function DriveBrowser({ client, w }: Props) {
   const [term, search] = useState("");
   const [busy, wait] = useState(false);
   const [note, report] = useState("");
-  async function load(path: Entry[], query = "", cursor = "") {
+  const [editing, edit] = useState<Entry | "new" | null>(null);
+  async function save(form: HTMLFormElement) {
+    if (!editing || !page || busy) return;
+    const values = new FormData(form);
+    wait(true);
+    report("");
+    let state = "unknown";
+    try {
+      state = (
+        await driveRequest(client, w, editing === "new" ? "create" : "rename", {
+          name: values.get("name"),
+          kind: values.get("kind"),
+          connection: page.connection,
+          folder: page.path.at(-1)?.id,
+          file: editing === "new" ? undefined : editing.id,
+        })
+      ).state;
+    } catch {
+      /* A timeout can follow a successful write. Never retry automatically. */
+    }
+    if (state === "saved") {
+      await load(page.path, "", "", true);
+      return;
+    }
+    wait(false);
+    if (state === "reconnect") {
+      set(null);
+      edit(null);
+    }
+    report(
+      state === "busy"
+        ? "Google is busy. Wait before retrying."
+        : state === "reconnect"
+          ? "Drive connection changed. Reopen your files."
+          : state === "unknown"
+            ? "Could not confirm the change. Check Google Drive before retrying."
+            : "Change declined. Check the name and your Drive permissions.",
+    );
+  }
+  async function load(path: Entry[], query = "", cursor = "", saved = false) {
+    edit(null);
     wait(true);
     report("");
     try {
@@ -194,7 +244,11 @@ export function DriveBrowser({ client, w }: Props) {
         term: query,
         cursor,
       });
-      if (result.state !== "ready" || !result.files) {
+      if (
+        result.state !== "ready" ||
+        !result.files ||
+        ((cursor || path.length) && result.connection !== page?.connection)
+      ) {
         set(null);
         report(
           result.state === "busy"
@@ -206,7 +260,10 @@ export function DriveBrowser({ client, w }: Props) {
         return;
       }
       search(query);
+      if (saved) report("Saved in Google Drive.");
       set({
+        connection: result.connection,
+        writable: !!result.writable && !!result.connection,
         path,
         term: query,
         cursor: result.cursor ?? "",
@@ -216,7 +273,11 @@ export function DriveBrowser({ client, w }: Props) {
       });
     } catch {
       set(null);
-      report("Drive unavailable. Try again later.");
+      report(
+        saved
+          ? "Saved. Refresh Drive to see changes."
+          : "Drive unavailable. Try again later.",
+      );
     } finally {
       wait(false);
     }
@@ -265,6 +326,57 @@ export function DriveBrowser({ client, w }: Props) {
             />
             <button disabled={busy}>Search Drive</button>
           </form>
+          {page.writable &&
+            (!page.path.length || page.path.at(-1)?.canAdd) &&
+            !editing && (
+              <button disabled={busy} onClick={() => edit("new")}>
+                New in Drive
+              </button>
+            )}
+          {editing && (
+            <form
+              className="tools"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save(e.currentTarget);
+              }}
+            >
+              {editing === "new" ? (
+                <>
+                  <p>
+                    Create in {page.path.at(-1)?.name ?? "My Drive"}. Files can
+                    inherit folder access.
+                  </p>
+                  <select
+                    aria-label="Drive item type"
+                    name="kind"
+                    disabled={busy}
+                  >
+                    <option value="document">Google Doc</option>
+                    <option value="spreadsheet">Google Sheet</option>
+                    <option value="presentation">Google Slides</option>
+                    <option value="folder">Folder</option>
+                  </select>
+                </>
+              ) : (
+                <p>Rename {editing.name} for everyone with access</p>
+              )}
+              <input
+                required
+                aria-label="Drive item name"
+                name="name"
+                maxLength={200}
+                defaultValue={editing === "new" ? "" : editing.name}
+                disabled={busy}
+              />
+              <button disabled={busy}>
+                {editing === "new" ? "Create in Drive" : "Save name"}
+              </button>
+              <button type="button" disabled={busy} onClick={() => edit(null)}>
+                Cancel
+              </button>
+            </form>
+          )}
           <ul>
             {page.files.map((item) => (
               <li key={item.id}>
@@ -284,6 +396,16 @@ export function DriveBrowser({ client, w }: Props) {
                   >
                     {item.name} ↗
                   </a>
+                )}
+                {page.writable && item.canRename && !editing && (
+                  <button
+                    className="outline"
+                    disabled={busy}
+                    aria-label={"Rename " + item.name}
+                    onClick={() => edit(item)}
+                  >
+                    Rename
+                  </button>
                 )}
               </li>
             ))}

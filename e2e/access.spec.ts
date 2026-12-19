@@ -1215,6 +1215,7 @@ test("adult workspace lifecycle", async ({ browser }) => {
           .single()
       ).data?.parent_id,
     ).toBe(source.data);
+    let createdName = "";
     await desktop.route("**/api/drive", async (route) => {
       const request = route.request();
       if (request.method() === "GET")
@@ -1222,20 +1223,45 @@ test("adult workspace lifecycle", async ({ browser }) => {
       const { action, folder, cursor, term } = request.postDataJSON();
       if (action === "status")
         return route.fulfill({ json: { state: "connected" } });
+      if (action === "create" || action === "rename") {
+        const data = request.postDataJSON();
+        if (
+          data.connection !== "fixture" ||
+          folder !== "club" ||
+          (action === "create"
+            ? data.kind !== "spreadsheet"
+            : data.file !== "created")
+        )
+          return route.fulfill({ status: 400 });
+        createdName = data.name;
+        return route.fulfill({ json: { state: "saved" } });
+      }
       if (action !== "browse") return route.fulfill({ status: 400 });
       return route.fulfill({
         json: {
           state: "ready",
+          connection: "fixture",
+          writable: true,
           cursor: folder && !cursor && !term ? "more" : "",
           files: folder
             ? [
+                ...(createdName && !cursor
+                  ? [
+                      {
+                        id: "created",
+                        name: createdName,
+                        folder: false,
+                        canRename: true,
+                      },
+                    ]
+                  : []),
                 {
                   id: cursor ? "second" : "first",
                   name: cursor ? "Agenda" : term ? "Research" : "Schedule",
                   folder: false,
                 },
               ]
-            : [{ id: "club", name: "Club files", folder: true }],
+            : [{ id: "club", name: "Club files", folder: true, canAdd: true }],
         },
       });
     });
@@ -1251,6 +1277,14 @@ test("adult workspace lifecycle", async ({ browser }) => {
     });
     await drive.getByText("All authorized files").click();
     await drive.getByText("Club files").click();
+    await drive.getByText("New in Drive").click();
+    await drive.getByLabel("Drive item type").selectOption("spreadsheet");
+    await drive.getByLabel("Drive item name").fill("Roster");
+    await drive.getByRole("button", { name: "Create in Drive" }).click();
+    await drive.getByLabel("Rename Roster").click();
+    await drive.getByLabel("Drive item name").fill("Final roster");
+    await drive.getByText("Save name").click();
+    await expect(drive.getByLabel("Rename Final roster")).toBeVisible();
     await drive.getByText("More Drive files").click();
     await expect(drive.getByText(/Agenda/)).toHaveAttribute(
       "href",

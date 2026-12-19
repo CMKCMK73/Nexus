@@ -43,7 +43,10 @@ test("Drive pages escape searches and return only authorized display fields", as
   );
   assert.deepEqual(result, {
     state: "ready",
-    files: [{ id: "f", name: "Club", folder: true }],
+    connection: "a",
+    files: [
+      { id: "f", name: "Club", folder: true, canRename: false, canAdd: false },
+    ],
     cursor: "more",
   });
 });
@@ -79,4 +82,90 @@ test("Drive rejects malformed folders, foreign grants and revoked access", async
     ).state,
     "busy",
   );
+});
+import { writeDrive } from "../app/server/drive-write.ts";
+const create = {
+  action: "create",
+  name: " Notes ",
+  connection: "a",
+  folder: "club",
+  kind: "document",
+};
+test("Drive writes limit payload and destination", async () => {
+  for (const kind of [
+    "document",
+    "spreadsheet",
+    "presentation",
+    "folder",
+    "rename",
+  ]) {
+    const rename = kind === "rename";
+    const calls = [];
+    const result = await writeDrive(
+      "u",
+      "w",
+      {
+        ...create,
+        kind,
+        ...(rename ? { action: "rename", file: "club" } : {}),
+        permissions: ["public"],
+      },
+      async () => grant,
+      async () => true,
+      async (url, opts) => {
+        if (!opts.method)
+          return Response.json({
+            id: "club",
+            trashed: false,
+            mimeType: "application/vnd.google-apps.folder",
+            capabilities: { canRename: true, canAddChildren: true },
+          });
+        calls.push([opts.method, JSON.parse(opts.body)]);
+        return Response.json({ id: "created" });
+      },
+    );
+    assert.equal(result, "saved");
+    assert.deepEqual(calls, [
+      rename
+        ? ["PATCH", { name: "Notes" }]
+        : [
+            "POST",
+            {
+              name: "Notes",
+              mimeType: "application/vnd.google-apps." + kind,
+              parents: ["club"],
+            },
+          ],
+    ]);
+  }
+});
+test("Drive refuses invalid destinations, shortcuts, denied edits and revoked membership", async () => {
+  for (const [changes, meta, active] of [
+    [{ folder: "../other" }, {}, true],
+    [{ connection: "other" }, {}, true],
+    [{ kind: "shortcut" }, {}, true],
+    [{ action: "rename", file: "club" }, { canRename: false }, true],
+    [{}, { canAddChildren: true }, true],
+    [{ folder: "" }, {}, false],
+  ]) {
+    let writes = 0;
+    const result = await writeDrive(
+      "u",
+      "w",
+      { ...create, ...changes },
+      async () => grant,
+      async () => active,
+      async (url, opts) => {
+        if (opts.method) writes++;
+        return Response.json({
+          id: "club",
+          trashed: false,
+          mimeType: "application/vnd.google-apps.shortcut",
+          capabilities: meta,
+        });
+      },
+    );
+    assert.notEqual(result, "saved");
+    assert.equal(writes, 0);
+  }
 });
