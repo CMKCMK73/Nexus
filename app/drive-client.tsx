@@ -185,7 +185,11 @@ type Entry = {
   canRename?: boolean;
   canAdd?: boolean;
 };
-export function DriveBrowser({ client, w }: Props) {
+export function DriveBrowser({
+  client,
+  w,
+  pick,
+}: Props & { pick?: (href: string) => void }) {
   const [page, set] = useState<{
     connection?: string;
     writable: boolean;
@@ -265,7 +269,7 @@ export function DriveBrowser({ client, w }: Props) {
       if (saved) report("Saved in Google Drive.");
       set({
         connection: result.connection,
-        writable: !!result.writable && !!result.connection,
+        writable: !pick && !!result.writable && !!result.connection,
         path,
         term: query,
         cursor: result.cursor ?? "",
@@ -399,10 +403,24 @@ export function DriveBrowser({ client, w }: Props) {
                     {item.name} ↗
                   </a>
                 )}
-                <DriveActions
-                  href={personalLink(item.id, item.folder, item.mimeType)}
-                  label={item.name}
-                />
+                {pick ? (
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy}
+                    aria-label={"Attach " + item.name}
+                    onClick={() =>
+                      pick(personalLink(item.id, item.folder, item.mimeType))
+                    }
+                  >
+                    Attach
+                  </button>
+                ) : (
+                  <DriveActions
+                    href={personalLink(item.id, item.folder, item.mimeType)}
+                    label={item.name}
+                  />
+                )}
                 {page.writable && item.canRename && !editing && (
                   <button
                     className="outline"

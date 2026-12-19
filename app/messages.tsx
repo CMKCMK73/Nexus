@@ -1013,6 +1013,9 @@ function Timeline({
               {warning}
               {failed && <p>Send failed. Your draft is saved in this tab.</p>}
               <DriveLink
+                key={JSON.stringify([w, c, root])}
+                client={client}
+                w={w}
                 insert={(url) => {
                   const next = draft.text + " [Google Drive](" + url + ") ";
                   if (next.length > 4000) report("Draft is too long.");

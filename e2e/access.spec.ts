@@ -7,7 +7,7 @@ import { viewerMetadata, fileScope } from "../app/server/viewer";
 import { driveConsent } from "../app/server/consent";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 test("adult workspace lifecycle", async ({ browser }) => {
-  test.setTimeout(150000);
+  test.setTimeout(240000);
   const status = JSON.parse(
     execFileSync("supabase", ["status", "-o", "json"], {
       encoding: "utf8",
@@ -578,6 +578,44 @@ test("adult workspace lifecycle", async ({ browser }) => {
       /Google Drive/,
     );
     await desktop.getByLabel("Message", { exact: true }).fill("");
+    await desktop.route("**/api/drive", (route) => {
+      const request = route.request();
+      const json =
+        request.method() === "GET"
+          ? { state: "enabled" }
+          : request.postDataJSON().action === "status"
+            ? { state: "connected" }
+            : {
+                state: "ready",
+                writable: true,
+                connection: "fixture",
+                files: [
+                  {
+                    id: "brief",
+                    name: "Team notes",
+                    mimeType: "application/vnd.google-apps.document",
+                    folder: false,
+                    canRename: true,
+                  },
+                ],
+              };
+      return route.fulfill({ json });
+    });
+    const composer = desktop.getByLabel("Message", { exact: true });
+    await composer.fill("Unsent introduction");
+    await desktop.getByLabel("Attach Google Drive link").click();
+    const chooser = desktop.getByRole("dialog", { name: "Drive reference" });
+    await chooser.getByText("All authorized files").click();
+    await chooser.getByRole("searchbox").fill("Team");
+    await chooser.getByRole("searchbox").press("Enter");
+    await expect(chooser.getByText("New in Drive")).toHaveCount(0);
+    await expect(chooser.getByText("Rename")).toHaveCount(0);
+    await chooser.getByLabel("Attach Team notes").click();
+    await expect(composer).toHaveValue(
+      "Unsent introduction [Google Drive](https://docs.google.com/document/d/brief) ",
+    );
+    await composer.fill("");
+    await desktop.unroute("**/api/drive");
     const same = send(general, "Concurrent retry");
     const results = await Promise.all([
       member.rpc("post_message", same),

@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { driveRequest, DriveBrowser } from "./drive-client";
 import { driveReference } from "./drive";
 import { useState, useEffect, useRef } from "react";
 import { MoreHorizontal, Paperclip } from "lucide-react";
@@ -174,66 +176,117 @@ export function Share({
     </>
   );
 }
-export function DriveLink({ insert }: { insert: (url: string) => void }) {
+export function DriveLink({
+  insert,
+  client,
+  w,
+}: {
+  client: Client;
+  w: string;
+  insert: (url: string) => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [error, set] = useState(false);
+  const [open, toggle] = useState(false);
+  const [connected, change] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const modal = ref.current!;
+    modal.showModal();
+    let live = true;
+    async function check() {
+      const config = await fetch("/api/drive", { cache: "no-store" });
+      if (!config.ok || (await config.json()).state !== "enabled") return;
+      const result = await driveRequest(client, w, "status");
+      if (live) change(result.state === "connected");
+    }
+    void check().catch(() => {
+      if (live) change(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, client, w]);
   return (
     <>
       <button
         type="button"
         className="quiet"
         aria-label="Attach Google Drive link"
-        onClick={() => ref.current?.showModal()}
+        onClick={() => toggle(true)}
       >
         <Paperclip />
       </button>
-      <dialog aria-label="Drive reference" ref={ref}>
-        <p>
-          Paste a Google Drive or Docs link. Sharing a reference leaves Google
-          permissions unchanged.
-        </p>
-        <label>
-          Drive URL
-          <input
-            inputMode="url"
-            aria-label="Drive URL"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                e.stopPropagation();
-              }
-            }}
-          />
-        </label>
-        {error && (
-          <p>Enter a valid HTTPS Google document, file or folder link.</p>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            const field = ref.current!.querySelector("input")!;
-            try {
-              const url = driveReference(field.value);
-              if (!url) throw Error();
-              insert(url.href.replaceAll(")", "%29"));
-              field.value = "";
+      {open &&
+        createPortal(
+          <dialog
+            aria-label="Drive reference"
+            ref={ref}
+            onSubmit={(e) => e.stopPropagation()}
+            onClose={() => {
+              toggle(false);
+              change(false);
               set(false);
-              ref.current?.close();
-            } catch {
-              set(true);
-            }
-          }}
-        >
-          Insert reference
-        </button>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() => ref.current?.close()}
-        >
-          Cancel
-        </button>
-      </dialog>
+            }}
+          >
+            <p>
+              Paste a Google Drive or Docs link. Sharing a reference leaves
+              Google permissions unchanged.
+            </p>
+            <label>
+              Drive URL
+              <input
+                inputMode="url"
+                aria-label="Drive URL"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
+              />
+            </label>
+            {error && (
+              <p>Enter a valid HTTPS Google document, file or folder link.</p>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const field = ref.current!.querySelector("input")!;
+                try {
+                  const url = driveReference(field.value);
+                  if (!url) throw Error();
+                  insert(url.href.replaceAll(")", "%29"));
+                  field.value = "";
+                  set(false);
+                  ref.current?.close();
+                } catch {
+                  set(true);
+                }
+              }}
+            >
+              Insert reference
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => ref.current?.close()}
+            >
+              Cancel
+            </button>
+            {connected && (
+              <DriveBrowser
+                client={client}
+                w={w}
+                pick={(href) => {
+                  insert(href);
+                  ref.current?.close();
+                }}
+              />
+            )}
+          </dialog>,
+          document.body,
+        )}
     </>
   );
 }
