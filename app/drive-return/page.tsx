@@ -9,7 +9,9 @@ export default function DriveReturn() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const params = new URLSearchParams(location.search);
+    const params = new URLSearchParams(
+      location.search || location.hash.slice(1),
+    );
     history.replaceState(null, "", location.pathname);
     async function finish() {
       const pending = JSON.parse(

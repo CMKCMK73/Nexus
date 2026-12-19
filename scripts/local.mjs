@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 const status = JSON.parse(
   execFileSync("supabase", ["status", "-o", "json"], {
@@ -13,13 +14,16 @@ const env = {
     status.PUBLISHABLE_KEY || status.ANON_KEY,
   NEXT_TELEMETRY_DISABLED: "1",
 };
+const drive = process.argv[2] === "dev" && existsSync(".env.drive.local");
 const child = spawn(
   "node",
-  [
-    "node_modules/next/dist/bin/next",
-    process.argv[2] || "dev",
-    ...process.argv.slice(3),
-  ],
+  drive
+    ? ["--env-file=.env.drive.local", "scripts/drive-local.mjs"]
+    : [
+        "node_modules/next/dist/bin/next",
+        process.argv[2] || "dev",
+        ...process.argv.slice(3),
+      ],
   { stdio: "inherit", env },
 );
 child.on("exit", (code) => process.exit(code ?? 1));
