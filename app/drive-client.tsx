@@ -1,3 +1,4 @@
+import { drivePreview, personalLink } from "./drive";
 import { useState, useEffect } from "react";
 import type { Client } from "./api";
 export async function driveRequest(
@@ -180,6 +181,7 @@ type Entry = {
   id: string;
   name: string;
   folder: boolean;
+  mimeType?: string;
   canRename?: boolean;
   canAdd?: boolean;
 };
@@ -390,13 +392,17 @@ export function DriveBrowser({ client, w }: Props) {
                   </button>
                 ) : (
                   <a
-                    href={"https://drive.google.com/open?id=" + item.id}
+                    href={personalLink(item.id, false, item.mimeType)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     {item.name} ↗
                   </a>
                 )}
+                <DriveActions
+                  href={personalLink(item.id, item.folder, item.mimeType)}
+                  label={item.name}
+                />
                 {page.writable && item.canRename && !editing && (
                   <button
                     className="outline"
@@ -425,5 +431,75 @@ export function DriveBrowser({ client, w }: Props) {
       )}
       <p role="status">{busy ? "Loading Drive…" : note}</p>
     </section>
+  );
+}
+
+export function DriveActions({ href, label }: { href: string; label: string }) {
+  const [open, show] = useState(false);
+  const [notice, set] = useState("");
+  const preview = drivePreview(href);
+  return (
+    <>
+      <div className="tools">
+        {preview && (
+          <button
+            type="button"
+            className="outline"
+            aria-expanded={open}
+            aria-label={(open ? "Close preview of " : "Preview ") + label}
+            onClick={() => show(!open)}
+          >
+            {open ? "Close preview" : "Preview with Google"}
+          </button>
+        )}
+        <button
+          type="button"
+          className="outline"
+          aria-label={"Copy link to " + label}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(href);
+              set("Link copied. Google sharing settings are unchanged.");
+            } catch {
+              set("Copy this link manually");
+            }
+          }}
+        >
+          Copy link
+        </button>
+      </div>
+      {notice && (
+        <p role="status">
+          {notice}
+          {notice === "Copy this link manually" && (
+            <input
+              aria-label="Drive link"
+              readOnly
+              value={href}
+              onFocus={(e) => e.target.select()}
+            />
+          )}
+        </p>
+      )}
+      {open && preview && (
+        <div>
+          <p>
+            Google uses the account signed in to this browser. If the preview is
+            unavailable,{" "}
+            <a href={href} target="_blank" rel="noopener noreferrer">
+              open in Google
+            </a>
+            .
+          </p>
+          <iframe
+            title={"Google preview of " + label}
+            src={preview}
+            referrerPolicy="no-referrer"
+            sandbox="allow-scripts allow-same-origin"
+            style={{ width: "100%", height: "min(60vh,540px)", border: 0 }}
+          />
+        </div>
+      )}
+    </>
   );
 }

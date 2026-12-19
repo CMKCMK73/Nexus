@@ -1,4 +1,9 @@
-import { Connection, FileDetails, DriveBrowser } from "./drive-client";
+import {
+  Connection,
+  FileDetails,
+  DriveBrowser,
+  DriveActions,
+} from "./drive-client";
 import { useEffect, useState } from "react";
 import {
   ExternalLink,
@@ -203,6 +208,10 @@ export function Resources({
                   {links.length > 1 ? " (" + (i + 1) + ")" : ""}{" "}
                   <ExternalLink aria-hidden size={15} />
                 </a>
+                <DriveActions
+                  href={link.href}
+                  label={link.kind + " " + link.id}
+                />
                 {connected && (
                   <FileDetails
                     client={client}

@@ -75,6 +75,7 @@ export async function browse(
       throw Error("Invalid Drive item");
     return {
       id: f.id,
+      mimeType: f.mimeType,
       canRename:
         (f.capabilities as { canRename?: boolean } | undefined)?.canRename ===
         true,

@@ -1288,8 +1288,20 @@ test("adult workspace lifecycle", async ({ browser }) => {
     await drive.getByText("More Drive files").click();
     await expect(drive.getByText(/Agenda/)).toHaveAttribute(
       "href",
-      "https://drive.google.com/open?id=second",
+      "https://drive.google.com/file/d/second/view",
     );
+    await desktop.route("https://drive.google.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "Preview fixture" }),
+    );
+    await expect(drive.locator("iframe")).toHaveCount(0);
+    await drive.getByLabel("Preview Agenda").click();
+    await expect(drive.locator("iframe")).toHaveAttribute(
+      "src",
+      "https://drive.google.com/file/d/second/preview",
+    );
+    await drive.getByLabel("Close preview of Agenda").click();
+    await expect(drive.locator("iframe")).toHaveCount(0);
+    await desktop.unroute("https://drive.google.com/**");
     await drive.getByRole("searchbox").fill("Res");
     await drive.getByText("Search Drive").click();
     await expect(drive.getByText(/Research/)).toBeVisible();

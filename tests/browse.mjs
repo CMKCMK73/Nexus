@@ -45,7 +45,14 @@ test("Drive pages escape searches and return only authorized display fields", as
     state: "ready",
     connection: "a",
     files: [
-      { id: "f", name: "Club", folder: true, canRename: false, canAdd: false },
+      {
+        id: "f",
+        name: "Club",
+        mimeType: "application/vnd.google-apps.folder",
+        folder: true,
+        canRename: false,
+        canAdd: false,
+      },
     ],
     cursor: "more",
   });

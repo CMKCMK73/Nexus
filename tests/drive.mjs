@@ -49,3 +49,25 @@ test("selections in the same file stay distinct and captions use message text", 
     "Practice Schedule",
   );
 });
+import { drivePreview, personalLink } from "../app/drive.ts";
+test("Drive previews keep resource keys and avoid unsupported or foreign links", () => {
+  for (const kind of ["document", "spreadsheet", "presentation", "pdf"]) {
+    const href = personalLink(
+      "item",
+      false,
+      "application/vnd.google-apps." + kind,
+    );
+    assert.equal(driveLinks("[Google Drive](" + href + ")")[0].href, href);
+    assert.equal(
+      drivePreview(href + "?resourcekey=k&redirect=bad"),
+      href.replace(/\/view$/, "") + "/preview?resourcekey=k",
+    );
+  }
+  for (const value of [
+    personalLink("club", true),
+    personalLink("quiz", false, "application/vnd.google-apps.form"),
+    "https://example.org/file/d/ref",
+  ])
+    assert.equal(drivePreview(value), null);
+  assert.throws(() => personalLink("../x", false));
+});

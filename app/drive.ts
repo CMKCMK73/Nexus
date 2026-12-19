@@ -76,3 +76,33 @@ export function referenceCaption(text: string) {
     .trim();
   return plain.length > 120 ? plain.slice(0, 117) + "…" : plain;
 }
+
+export function drivePreview(raw: string) {
+  const link = driveReference(raw);
+  if (!link || link.kind === "Folder" || link.kind === "Form") return null;
+  const url = new URL(link.href);
+  url.pathname = url.pathname.replace(/\/view$/, "") + "/preview";
+  return url.href;
+}
+export function personalLink(id: string, folder: boolean, mimeType?: string) {
+  if (!/^[-\w]{1,256}$/.test(id)) throw Error("Invalid Drive identifier");
+  if (folder) return "https://drive.google.com/drive/folders/" + id;
+  const kind = mimeType?.replace(/^application\/vnd\.google-apps\./, "");
+  if (
+    kind === "document" ||
+    kind === "spreadsheet" ||
+    kind === "presentation" ||
+    kind === "form"
+  )
+    return (
+      "https://docs.google.com/" +
+      (kind === "spreadsheet"
+        ? "spreadsheets"
+        : kind === "form"
+          ? "forms"
+          : kind) +
+      "/d/" +
+      id
+    );
+  return "https://drive.google.com/file/d/" + id + "/view";
+}
